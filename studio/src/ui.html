@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Antigravity Theme Studio</title>
+    <style>
+      :root {
+        --bg: var(--color-background-primary, #0b1020);
+        --bg-soft: var(--color-background-secondary, #11182c);
+        --bg-card: var(--color-background-tertiary, #172038);
+        --fg: var(--color-text-primary, #e2e8f0);
+        --fg-muted: var(--color-text-secondary, #94a3b8);
+        --border: var(--color-border-primary, rgba(96, 165, 250, 0.24));
+        --accent: #60a5fa;
+        --accent-dim: rgba(96, 165, 250, 0.16);
+        --ok: #4ade80;
+        --warn: #fbbf24;
+        --font: var(--font-sans, system-ui, -apple-system, sans-serif);
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 14px; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 13px; line-height: 1.4; }
+
+      .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+      .brand { font-weight: 700; font-size: 14px; margin-right: auto; display: flex; align-items: center; gap: 8px; }
+      .dot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; width: 16px; height: 16px; }
+      .dot-grid span { border-radius: 50%; }
+      select, input[type='text'] { background: rgba(0,0,0,0.28); color: var(--fg); border: 1px solid var(--border); border-radius: 7px; padding: 5px 8px; font-size: 12px; font-family: var(--font); }
+      .btn { background: var(--bg-card); color: var(--fg); border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; font-size: 12px; cursor: pointer; font-family: var(--font); }
+      .btn.primary { background: var(--accent); color: #07101e; border-color: var(--accent); font-weight: 600; }
+      .btn.danger { color: #fb7185; border-color: rgba(251,113,133,0.4); }
+      .status { font-family: var(--mono); font-size: 10.5px; padding: 3px 8px; border-radius: 999px; background: var(--accent-dim); color: var(--accent); border: 1px solid var(--border); }
+
+      .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+      .tab { background: var(--bg-soft); color: var(--fg-muted); border: 1px solid var(--border); border-radius: 8px; padding: 7px 6px; font-size: 12px; cursor: pointer; font-weight: 500; }
+      .tab.active { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+      .panel { display: none; }
+      .panel.active { display: block; }
+
+      .card { background: var(--bg-soft); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+      .card-title { font-family: var(--mono); font-size: 10px; letter-spacing: 1.3px; text-transform: uppercase; color: var(--fg-muted); margin: 0 0 8px 0; }
+      .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(148,163,184,0.12); }
+      .row:last-child { border-bottom: none; padding-bottom: 0; }
+      .sub { font-family: var(--mono); font-size: 10.5px; color: var(--fg-muted); }
+
+      .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; background: rgba(0,0,0,0.28); }
+      .seg button { background: transparent; color: var(--fg-muted); border: none; padding: 4px 8px; font-size: 11.5px; cursor: pointer; }
+      .seg button.active { background: var(--accent); color: #07101e; font-weight: 600; }
+
+      .toggle-btn { background: rgba(0,0,0,0.28); color: var(--fg-muted); border: 1px solid var(--border); border-radius: 999px; padding: 4px 11px; font-size: 11px; font-family: var(--mono); cursor: pointer; min-width: 54px; }
+      .toggle-btn.on { background: var(--accent); color: #07101e; border-color: var(--accent); font-weight: 700; }
+
+      .color-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
+      .color-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: rgba(0,0,0,0.22); }
+      .color-item label { font-size: 11.5px; font-family: var(--mono); color: var(--fg-muted); }
+      .color-item input[type='color'] { width: 26px; height: 22px; border: none; background: transparent; cursor: pointer; padding: 0; }
+
+      .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .badge { font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); }
+      .badge.pass { color: var(--ok); border-color: rgba(74,222,128,0.4); }
+      .badge.warn { color: var(--warn); border-color: rgba(251,191,36,0.45); }
+
+      .preview-box { margin-top: 10px; border-radius: 8px; padding: 10px; border: 1px solid var(--border); font-size: 12px; }
+      .list { display: grid; gap: 6px; margin-top: 8px; }
+      .list-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); background: rgba(0,0,0,0.22); }
+      .list-item.active { border-color: var(--accent); background: var(--accent-dim); }
+      .slider-wrap { display: flex; align-items: center; gap: 8px; }
+      input[type='range'] { width: 100px; accent-color: var(--accent); }
+      .val { font-family: var(--mono); font-size: 11px; color: var(--fg-muted); min-width: 36px; text-align: right; }
+
+      .drawer { display: none; background: var(--bg-card); border: 1px solid var(--accent); border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+      .drawer.open { display: block; }
+      .upload-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px; border: 1px dashed var(--accent); color: var(--accent); cursor: pointer; font-size: 11.5px; background: var(--accent-dim); }
+      .upload-btn input { display: none; }
+    </style>
+  </head>
+  <body>
+    <div class="topbar">
+      <div class="brand">
+        <div class="dot-grid">
+          <span style="background:#4fc3f7"></span>
+          <span style="background:#f25c54"></span>
+          <span style="background:#0f766e"></span>
+          <span style="background:#fbbf24"></span>
+        </div>
+        Theme Studio
+      </div>
+      <select id="packSelect"></select>
+      <button class="btn primary" id="newPackBtn">+ New</button>
+      <button class="btn" id="exportBtn">Export</button>
+      <span class="status" id="statusPill">READY</span>
+    </div>
+
+    <div class="drawer" id="newPackDrawer">
+      <div class="card-title">Create New Theme Pack</div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <input id="newPackName" type="text" placeholder="e.g. Kyoto Dusk" style="flex:1; min-width:130px;" />
+        <select id="newPackTemplate">
+          <option value="midnight">Midnight (Dark Blue)</option>
+          <option value="ember">Ember (Dark Crimson)</option>
+          <option value="paper">Paper (Light Jade)</option>
+          <option value="noir">Noir (Minimal Dark)</option>
+        </select>
+        <button class="btn primary" id="createPackConfirm">Create</button>
+        <button class="btn" id="createPackCancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="palette">Palette</button>
+      <button class="tab" data-tab="backgrounds">Backgrounds</button>
+      <button class="tab" data-tab="mascot">Mascot</button>
+      <button class="tab" data-tab="audio">Audio Mixer</button>
+    </div>
+
+    <!-- PALETTE TAB -->
+    <div class="panel active" id="tab-palette">
+      <div class="card">
+        <div class="row">
+          <div>
+            <div style="font-weight:600;">Variant</div>
+            <div class="sub">Apply presets in Settings &gt; Appearance &gt; Preset</div>
+          </div>
+          <select id="variantSelect"></select>
+        </div>
+        <div class="row">
+          <div>Display Label</div>
+          <input id="palLabel" type="text" style="width: 170px;" />
+        </div>
+        <div class="row">
+          <div>Mode</div>
+          <div class="seg" id="palModeSeg">
+            <button data-val="dark">Dark</button>
+            <button data-val="light">Light</button>
+          </div>
+        </div>
+        <div class="color-grid" id="colorGrid"></div>
+        <div class="badges" id="contrastBadges"></div>
+        <div class="preview-box" id="palettePreview"></div>
+        <div style="margin-top:10px; display:flex; justify-content:flex-end;">
+          <button class="btn primary" id="savePaletteBtn">Save &amp; Sync Palette</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BACKGROUNDS TAB -->
+    <div class="panel" id="tab-backgrounds">
+      <div class="card">
+        <div class="card-title">Animated Overlay &amp; Effects</div>
+        <div class="row">
+          <div>Overlay Effect</div>
+          <div class="seg" id="effectSeg">
+            <button data-val="none">None</button>
+            <button data-val="rain45">45° Rain</button>
+            <button data-val="snow">Snow</button>
+            <button data-val="dust">Dust</button>
+          </div>
+        </div>
+        <div class="row">
+          <div>Speed</div>
+          <div class="seg" id="rainSpeedSeg">
+            <button data-val="slow">Slow</button>
+            <button data-val="medium">Med</button>
+            <button data-val="fast">Fast</button>
+          </div>
+        </div>
+        <div class="row">
+          <div>Density</div>
+          <div class="seg" id="rainDensitySeg">
+            <button data-val="light">Light</button>
+            <button data-val="medium">Med</button>
+            <button data-val="heavy">Heavy</button>
+          </div>
+        </div>
+        <div class="row">
+          <div>Opacity</div>
+          <div class="slider-wrap">
+            <input id="rainOpacity" type="range" min="15" max="85" step="5" />
+            <span class="val" id="rainOpacityVal">45%</span>
+          </div>
+        </div>
+        <div class="row">
+          <div>CRT Scanlines</div>
+          <button class="toggle-btn" id="crtScanlinesBtn">OFF</button>
+        </div>
+        <div class="row">
+          <div>Chat Backdrop Image</div>
+          <div class="seg" id="chatBackdropSeg">
+            <button data-val="apartment">Image</button>
+            <button data-val="none">Solid</button>
+          </div>
+        </div>
+        <div class="row">
+          <div>Home Wallpaper</div>
+          <div class="seg" id="homeWallpaperSeg">
+            <button data-val="official">Image</button>
+            <button data-val="ascii">ASCII</button>
+            <button data-val="none">None</button>
+          </div>
+        </div>
+        <div class="row">
+          <div>ASCII Home Greeting</div>
+          <div class="slider-wrap">
+            <input id="homeBannerInput" type="text" maxlength="64" placeholder="e.g. Yo, Ghost" style="width:120px;" />
+            <button class="btn" id="homeBannerBtn">Set</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="padding-top:0;">
+          <div class="card-title" style="margin:0;">Background Gallery</div>
+          <label class="upload-btn">+ Upload Image<input id="bgUpload" type="file" accept="image/png,image/jpeg,image/webp" /></label>
+        </div>
+        <div class="row">
+          <div>Background Source</div>
+          <div class="seg" id="bgModeSeg">
+            <button data-val="variant">Variant</button>
+            <button data-val="gallery">Gallery</button>
+          </div>
+        </div>
+        <div class="row">
+          <div>Round-Robin on New Chat</div>
+          <button class="toggle-btn" id="roundRobinBtn">OFF</button>
+        </div>
+        <div class="list" id="bgList"></div>
+      </div>
+    </div>
+
+    <!-- MASCOT TAB -->
+    <div class="panel" id="tab-mascot">
+      <div class="card">
+        <div class="row" style="padding-top:0;">
+          <div class="card-title" style="margin:0;">Plain Mascot Sprite</div>
+          <label class="upload-btn">+ Upload PNG/WebP<input id="mascotUpload" type="file" accept="image/png,image/webp" /></label>
+        </div>
+        <div class="row">
+          <div>Show Mascot</div>
+          <button class="toggle-btn" id="mascotEnabledBtn">OFF</button>
+        </div>
+        <div class="row">
+          <div>Edge</div>
+          <div class="seg" id="mascotPosSeg">
+            <button data-val="left">Left</button>
+            <button data-val="right">Right</button>
+          </div>
+        </div>
+        <div class="row">
+          <div>Horizontal Offset (X)</div>
+          <div class="slider-wrap">
+            <input id="mascotX" type="range" min="0" max="240" step="4" />
+            <span class="val" id="mascotXVal">24px</span>
+          </div>
+        </div>
+        <div class="row">
+          <div>Height from Bottom (Y)</div>
+          <div class="slider-wrap">
+            <input id="mascotY" type="range" min="0" max="500" step="10" />
+            <span class="val" id="mascotYVal">160px</span>
+          </div>
+        </div>
+        <div class="row">
+          <div>Scale</div>
+          <div class="slider-wrap">
+            <input id="mascotScale" type="range" min="50" max="150" step="10" />
+            <span class="val" id="mascotScaleVal">1.0x</span>
+          </div>
+        </div>
+        <div class="list" id="mascotList"></div>
+      </div>
+    </div>
+
+    <!-- AUDIO MIXER TAB -->
+    <div class="panel" id="tab-audio">
+      <div class="card">
+        <div class="row" style="padding-top:0;">
+          <div class="card-title" style="margin:0;">Multi-Track Ambient Mixer</div>
+          <label class="upload-btn">+ Upload Audio<input id="audioUpload" type="file" accept="audio/*" /></label>
+        </div>
+        <div class="row">
+          <div>
+            <div>Adaptive Rain Synth</div>
+            <div class="sub" id="rainSyncLabel">Stereo pink noise + droplets</div>
+          </div>
+          <div class="slider-wrap">
+            <input id="synthVol" type="range" min="0" max="100" step="5" value="45" />
+            <button class="toggle-btn" id="synthPlayBtn">PLAY</button>
+          </div>
+        </div>
+        <div class="row">
+          <div>Subtle CRT Hum</div>
+          <button class="toggle-btn" id="crtHumBtn">OFF</button>
+        </div>
+        <div class="list" id="audioList"></div>
+      </div>
+    </div>
+
+    <script>/*__INLINE_APP_SCRIPT__*/</script>
+  </body>
+</html>
