@@ -55,6 +55,17 @@ const mascotGrid = $('mascotGrid');
 const audioList = $('audioList');
 
 function setStatus(msg: string) { statusPill.textContent = msg; }
+function showError(msg: string) {
+  const el = document.getElementById('errBanner');
+  if (!el) return;
+  if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
+  el.textContent = msg;
+  el.style.display = 'block';
+  window.setTimeout(() => { if (el.textContent === msg) { el.style.display = 'none'; } }, 6000);
+}
+function extractToolError(res: any): string {
+  return res?.content?.[0]?.text || res?.structuredContent?.buildOutput || 'Operation failed';
+}
 function setSeg(id: string, val: string) {
   $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.getAttribute('data-val') === val));
 }
@@ -114,7 +125,8 @@ $('createPackConfirm').addEventListener('click', async () => {
   if (!name) return;
   setStatus('CREATING...');
   const res: any = await app.callServerTool({ name: 'ts_create_pack', arguments: { name, template } });
-  if (res?.isError) { setStatus('ERROR'); return; }
+  if (res?.isError) { setStatus('ERROR'); showError(extractToolError(res)); return; }
+  showError('');
   if (res?.structuredContent?.packs) packs = res.structuredContent.packs;
   if (res?.structuredContent?.pack) {
     pack = res.structuredContent.pack;
@@ -398,6 +410,9 @@ $('palModeSeg').querySelectorAll('button').forEach((btn) => {
     setSeg('palModeSeg', draftMode);
   });
 });
+palLabel.addEventListener('input', () => {
+  renderStage();
+});
 $('savePaletteBtn').addEventListener('click', async () => {
   if (!pack || !selectedVariantSlug) return;
   setStatus('SYNCING...');
@@ -405,9 +420,18 @@ $('savePaletteBtn').addEventListener('click', async () => {
     name: 'ts_save_palette',
     arguments: { pack: pack.slug, variant: selectedVariantSlug, label: palLabel.value, mode: draftMode, seeds: draftSeeds },
   });
+  if (res?.isError) {
+    setStatus('ERROR');
+    showError(extractToolError(res));
+    return;
+  }
+  showError('');
   if (res?.structuredContent?.pack) {
     pack = res.structuredContent.pack;
+    loadDraftFromVariant();
     setStatus(res.structuredContent.buildOk === false ? 'ERROR' : 'SYNCED');
+    if (res.structuredContent.buildOk === false) showError(extractToolError(res));
+    renderPaletteTab();
     renderStage();
   }
 });
@@ -501,7 +525,18 @@ $('mascotScale').addEventListener('input', (e) => {
   if (pack) { pack.toggles.mascotScale = v; renderStage(); }
 });
 $('mascotScale').addEventListener('change', (e) => patchToggles({ mascotScale: Number((e.target as HTMLInputElement).value) / 100 }));
-$('homeBannerBtn').addEventListener('click', () => patchToggles({ homeBannerText: ($('homeBannerInput') as HTMLInputElement).value.trim() }));
+$('homeBannerBtn').addEventListener('click', () => {
+  const txt = ($('homeBannerInput') as HTMLInputElement).value.trim();
+  if (txt) {
+    stageMode = 'home';
+    setSeg('stageModeSeg', 'home');
+    $('mockChat').classList.add('hidden');
+    $('mockHome').classList.add('active');
+    patchToggles({ homeBannerText: txt, homeWallpaper: 'ascii' });
+  } else {
+    patchToggles({ homeBannerText: '' });
+  }
+});
 
 async function renderThumbGrids() {
   if (!pack) return;
@@ -523,7 +558,7 @@ async function renderThumbGrids() {
       del.className = 'thumb-del';
       del.textContent = '×';
       del.addEventListener('click', (e) => { e.stopPropagation(); deleteAsset('background', name); });
-      card.addEventListener('click', () => patchToggles({ backgroundMode: 'gallery', galleryIndex: idx }));
+      card.addEventListener('click', () => patchToggles({ backgroundMode: 'gallery', galleryIndex: idx, chatBackdrop: 'apartment' }));
       card.append(img, lbl, del);
       bgGrid.appendChild(card);
     });
@@ -604,8 +639,10 @@ async function handleUpload(kind: 'background' | 'mascot' | 'audio', input: HTML
       name: 'ts_upload_asset',
       arguments: { pack: pack!.slug, kind, filename: file.name, base64: String(reader.result || '') },
     });
-    if (res?.isError) { setStatus('ERROR'); return; }
+    if (res?.isError) { setStatus('ERROR'); showError(extractToolError(res)); return; }
+    showError('');
     if (res?.structuredContent?.pack) pack = res.structuredContent.pack;
+    if (res?.structuredContent?.buildOk === false) showError(extractToolError(res));
     setStatus('UPLOADED');
     render();
   };

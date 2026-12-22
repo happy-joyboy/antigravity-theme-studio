@@ -393,7 +393,16 @@ server.registerTool(
     const palPath = path.join(packDir, 'themes', path.basename(variant), 'palette.json');
     if (!fs.existsSync(palPath)) return { isError: true, content: [{ type: 'text', text: `Variant not found: ${variant}` }] };
     const pal = JSON.parse(fs.readFileSync(palPath, 'utf-8'));
-    if (label && !RESERVED_LABELS.has(label.trim().toLowerCase())) pal.label = label.trim();
+    if (label !== undefined) {
+      const trimmed = label.trim();
+      if (!trimmed) {
+        return { isError: true, content: [{ type: 'text', text: 'Display label cannot be empty.' }] };
+      }
+      if (RESERVED_LABELS.has(trimmed.toLowerCase())) {
+        return { isError: true, content: [{ type: 'text', text: `"${trimmed}" conflicts with a built-in Antigravity theme label.` }] };
+      }
+      pal.label = trimmed;
+    }
     if (mode) pal.mode = mode;
     if (seeds) pal.seeds = { ...pal.seeds, ...seeds };
     if (syntax) pal.syntax = { ...pal.syntax, ...syntax };
@@ -458,6 +467,26 @@ server.registerTool(
     fs.mkdirSync(targetDir, { recursive: true });
     fs.writeFileSync(path.join(targetDir, safe), raw);
 
+    // Auto-activate uploaded background or mascot in toggles.json
+    const tp = path.join(packDir, 'toggles.json');
+    if (kind === 'background') {
+      const cur = fs.existsSync(tp) ? JSON.parse(fs.readFileSync(tp, 'utf-8')) : {};
+      const imgs = listFiles(targetDir, IMG_EXTS);
+      const idx = Math.max(0, imgs.indexOf(safe));
+      const next: any = {
+        ...cur,
+        backgroundMode: 'gallery',
+        galleryIndex: idx,
+        chatBackdrop: 'apartment',
+      };
+      if (next.homeWallpaper === 'none') next.homeWallpaper = 'official';
+      fs.writeFileSync(tp, JSON.stringify(next, null, 2) + '\n');
+    } else if (kind === 'mascot') {
+      const cur = fs.existsSync(tp) ? JSON.parse(fs.readFileSync(tp, 'utf-8')) : {};
+      const next = { ...cur, mascotEnabled: true, mascotFile: safe };
+      fs.writeFileSync(tp, JSON.stringify(next, null, 2) + '\n');
+    }
+
     let comp = { ok: true, output: '' };
     if (kind !== 'audio') {
       comp = await runCompiler([pack, '--theme-only']);
@@ -487,6 +516,33 @@ server.registerTool(
     const folder = kind === 'audio' ? 'audio' : kind === 'mascot' ? 'mascots' : 'backgrounds';
     const full = path.join(packDir, folder, safe);
     if (fs.existsSync(full)) fs.unlinkSync(full);
+
+    // Keep toggles.json consistent when deleting the active background or mascot
+    const tp = path.join(packDir, 'toggles.json');
+    if (fs.existsSync(tp) && kind !== 'audio') {
+      const cur = JSON.parse(fs.readFileSync(tp, 'utf-8'));
+      let changed = false;
+      if (kind === 'background') {
+        const remaining = listFiles(path.join(packDir, 'backgrounds'), IMG_EXTS);
+        if (remaining.length === 0) {
+          cur.backgroundMode = 'variant';
+          cur.galleryIndex = 0;
+          changed = true;
+        } else if ((cur.galleryIndex || 0) >= remaining.length) {
+          cur.galleryIndex = 0;
+          changed = true;
+        }
+      } else if (kind === 'mascot') {
+        const remaining = listFiles(path.join(packDir, 'mascots'), MASCOT_EXTS);
+        if (cur.mascotFile === safe || remaining.length === 0) {
+          cur.mascotFile = remaining[0] || '';
+          if (remaining.length === 0) cur.mascotEnabled = false;
+          changed = true;
+        }
+      }
+      if (changed) fs.writeFileSync(tp, JSON.stringify(cur, null, 2) + '\n');
+    }
+
     let comp = { ok: true, output: '' };
     if (kind !== 'audio') comp = await runCompiler([pack, '--theme-only']);
     return {
