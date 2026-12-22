@@ -411,12 +411,6 @@ def compile_pack(pack_slug: str, theme_only: bool = False, export_dir: Path | No
     if not pack_dir.exists():
         raise FileNotFoundError(f"Pack not found: {pack_dir}")
 
-    # Delegate cleanly to a pack's custom generator when present and rebuilding live
-    custom_build = pack_dir / "generator" / "build.py"
-    if custom_build.exists() and theme_only and export_dir is None:
-        out = subprocess.check_output(["python3", str(custom_build), "--theme-only"], text=True, timeout=20)
-        return json.loads(out)
-
     toggles = load_toggles(pack_dir)
     pack_meta_path = pack_dir / "pack.json"
     pack_meta = (
@@ -445,8 +439,12 @@ def compile_pack(pack_slug: str, theme_only: bool = False, export_dir: Path | No
         if not g_dst.exists():
             sync_regular_file(img, g_dst)
 
-    # Resolve mascot sprite
+    # Fallback to themes/midnight-shibuya/reina-mascot.png if mascots/ is empty (e.g., rain98)
     mascots = list_images(pack_dir / "mascots", MASCOT_EXTS)
+    if not mascots:
+        legacy = pack_dir / "themes" / "midnight-shibuya" / "reina-mascot.png"
+        if legacy.exists():
+            mascots = [legacy]
     mascot_src = None
     if toggles["mascotEnabled"] and mascots:
         chosen = next((m for m in mascots if m.name == toggles.get("mascotFile")), mascots[0])
@@ -557,12 +555,12 @@ def install_studio() -> dict:
     plugin_json = {
         "name": "theme-studio",
         "displayName": "Theme Studio",
-        "description": "General-purpose Antigravity Theme Studio: build palettes with live WCAG checks, upload backgrounds/mascots/audio, animate SVG effects, rotate round-robin on new chat, and export theme plugins.",
+        "description": "General-purpose Antigravity Theme Studio with an interactive live Chat/Home preview stage, WCAG contrast checker, drag-and-drop background/mascot/audio uploads, SVG effects, and 1-click export.",
         "logo": "assets/logo.svg",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "suggestedPrompts": [
-            "Open Theme Studio to create a new Antigravity theme pack",
-            "Edit the Rain98 palette or upload custom backgrounds in Theme Studio",
+            "Open Theme Studio to live-preview and customize a theme",
+            "Create a new Antigravity theme pack in Theme Studio",
             "Export my custom theme pack as a standalone Antigravity plugin",
         ],
     }

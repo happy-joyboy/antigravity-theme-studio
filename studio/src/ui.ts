@@ -22,12 +22,25 @@ let packs: PackSummary[] = [];
 let pack: PackState | null = null;
 let selectedVariantSlug = '';
 let draftSeeds: Record<string, string> = {};
+let draftSyntax: Record<string, string> = {};
 let draftMode: 'dark' | 'light' = 'dark';
+let stageMode: 'chat' | 'home' = 'chat';
+let strongContrastPreview = false;
 
-const EDITABLE_SEEDS = [
-  'background', 'foreground', 'primary', 'primaryForeground',
-  'sidebar', 'card', 'codeForeground', 'link',
-  'success', 'warning', 'error',
+const imgCache = new Map<string, string>();
+
+const SEED_FIELDS: Array<[string, string]> = [
+  ['background', 'Background'],
+  ['sidebar', 'Sidebar'],
+  ['card', 'Card'],
+  ['foreground', 'Body Text'],
+  ['primary', 'Primary Btn'],
+  ['primaryForeground', 'Btn Text'],
+  ['codeForeground', 'Inline Code'],
+  ['link', 'Link'],
+  ['success', 'Success'],
+  ['warning', 'Warning'],
+  ['error', 'Error'],
 ];
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -37,18 +50,33 @@ const variantSelect = $('variantSelect') as HTMLSelectElement;
 const palLabel = $('palLabel') as HTMLInputElement;
 const colorGrid = $('colorGrid');
 const contrastBadges = $('contrastBadges');
-const palettePreview = $('palettePreview');
-const bgList = $('bgList');
-const mascotList = $('mascotList');
+const bgGrid = $('bgGrid');
+const mascotGrid = $('mascotGrid');
 const audioList = $('audioList');
 
 function setStatus(msg: string) { statusPill.textContent = msg; }
 function setSeg(id: string, val: string) {
-  const el = $(id);
-  el.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.getAttribute('data-val') === val));
+  $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.getAttribute('data-val') === val));
 }
 
-// Tabs
+function hexToRgb(h: string): [number, number, number] {
+  let s = (h || '#000000').replace('#', '');
+  if (s.length === 3) s = s.split('').map((c) => c + c).join('');
+  s = s.slice(0, 6);
+  return [parseInt(s.slice(0, 2), 16) || 0, parseInt(s.slice(2, 4), 16) || 0, parseInt(s.slice(4, 6), 16) || 0];
+}
+function relLum(h: string): number {
+  const [r, g, b] = hexToRgb(h).map((v) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function wcag(c1: string, c2: string): number {
+  const l1 = relLum(c1), l2 = relLum(c2);
+  return Number(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)).toFixed(2));
+}
+
 document.querySelectorAll('.tab').forEach((tab) => {
   tab.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
@@ -58,7 +86,26 @@ document.querySelectorAll('.tab').forEach((tab) => {
   });
 });
 
-// New Pack Drawer
+$('stageModeSeg').querySelectorAll('button').forEach((b) => {
+  b.addEventListener('click', () => {
+    stageMode = b.getAttribute('data-val') === 'home' ? 'home' : 'chat';
+    setSeg('stageModeSeg', stageMode);
+    $('mockChat').classList.toggle('hidden', stageMode === 'home');
+    $('mockHome').classList.toggle('active', stageMode === 'home');
+    renderStage();
+  });
+});
+$('strongContrastBtn').addEventListener('click', () => {
+  strongContrastPreview = !strongContrastPreview;
+  $('strongContrastBtn').classList.toggle('on', strongContrastPreview);
+  renderStage();
+});
+$('collapseStageBtn').addEventListener('click', () => {
+  const vp = $('stageViewport');
+  vp.classList.toggle('collapsed');
+  $('collapseStageBtn').textContent = vp.classList.contains('collapsed') ? '▸' : '▾';
+});
+
 $('newPackBtn').addEventListener('click', () => $('newPackDrawer').classList.toggle('open'));
 $('createPackCancel').addEventListener('click', () => $('newPackDrawer').classList.remove('open'));
 $('createPackConfirm').addEventListener('click', async () => {
@@ -67,14 +114,12 @@ $('createPackConfirm').addEventListener('click', async () => {
   if (!name) return;
   setStatus('CREATING...');
   const res: any = await app.callServerTool({ name: 'ts_create_pack', arguments: { name, template } });
-  if (res?.isError) {
-    setStatus('ERROR');
-    return;
-  }
+  if (res?.isError) { setStatus('ERROR'); return; }
   if (res?.structuredContent?.packs) packs = res.structuredContent.packs;
   if (res?.structuredContent?.pack) {
     pack = res.structuredContent.pack;
     selectedVariantSlug = pack!.variants[0]?.slug || '';
+    loadDraftFromVariant();
   }
   ($('newPackName') as HTMLInputElement).value = '';
   $('newPackDrawer').classList.remove('open');
@@ -95,21 +140,210 @@ packSelect.addEventListener('change', async () => {
   if (res?.structuredContent?.pack) {
     pack = res.structuredContent.pack;
     selectedVariantSlug = pack!.variants[0]?.slug || '';
+    loadDraftFromVariant();
     setStatus('SYNCED');
     render();
   }
 });
 
-function renderPreview() {
-  const bg = draftSeeds.background || '#0b1020';
-  const fg = draftSeeds.foreground || '#e2e8f0';
-  const card = draftSeeds.card || '#11182c';
-  const primary = draftSeeds.primary || '#60a5fa';
-  const pfg = draftSeeds.primaryForeground || '#07101e';
-  const code = draftSeeds.codeForeground || primary;
-  palettePreview.style.background = bg;
-  palettePreview.style.color = fg;
-  palettePreview.innerHTML = `<div style="margin-bottom:6px;">Assistant text preview with <code style="color:${code}; background:rgba(128,128,128,0.16); padding:1px 4px; border-radius:4px;">inline_code()</code></div><div style="display:flex; justify-content:space-between; align-items:center; background:${card}; padding:6px 8px; border-radius:6px;"><span>User prompt card</span><span style="background:${primary}; color:${pfg}; padding:2px 8px; border-radius:5px; font-weight:600; font-size:11px;">Send</span></div>`;
+function loadDraftFromVariant() {
+  if (!pack) return;
+  const v = pack.variants.find((x) => x.slug === selectedVariantSlug) || pack.variants[0];
+  if (!v) return;
+  selectedVariantSlug = v.slug;
+  draftMode = v.palette.mode === 'light' ? 'light' : 'dark';
+  draftSeeds = { ...v.palette.seeds };
+  draftSyntax = { ...(v.palette.syntax || {}) };
+  palLabel.value = v.palette.label || v.slug;
+}
+
+async function getPreviewImage(kind: 'background' | 'mascot' | 'variant-home', key: string): Promise<string | null> {
+  if (!pack) return null;
+  const cacheKey = `${pack.slug}:${kind}:${key}`;
+  if (imgCache.has(cacheKey)) return imgCache.get(cacheKey)!;
+  try {
+    const args: any = { pack: pack.slug, kind };
+    if (kind === 'variant-home') args.variant = key;
+    else args.name = key;
+    const res: any = await app.callServerTool({ name: 'ts_get_image', arguments: args });
+    const dataUrl = res?.structuredContent?.dataUrl;
+    if (dataUrl) {
+      imgCache.set(cacheKey, dataUrl);
+      return dataUrl;
+    }
+  } catch {}
+  return null;
+}
+
+function renderStageOverlay(container: HTMLElement, effect: string, speed: string, density: string, opacity: number, fg: string, primary: string) {
+  const sig = `${effect}:${speed}:${density}:${opacity}:${fg}:${primary}`;
+  if (container.getAttribute('data-sig') === sig) return;
+  container.setAttribute('data-sig', sig);
+  container.innerHTML = '';
+  if (effect === 'none') return;
+
+  const count = density === 'light' ? 14 : density === 'heavy' ? 42 : 26;
+  const durBase = speed === 'slow' ? 5.5 : speed === 'fast' ? 1.9 : 3.3;
+  const animName = effect === 'rain45' ? 'fxRain' : effect === 'snow' ? 'fxSnow' : 'fxDust';
+  const glyphs = effect === 'rain45' ? ['/', '/', "'", '.'] : effect === 'snow' ? ['*', '·', '.'] : ['·', '+'];
+
+  for (let i = 0; i < count; i++) {
+    const span = document.createElement('span');
+    span.className = 'fx-p';
+    span.textContent = glyphs[i % glyphs.length];
+    span.style.left = `${(i * 37) % 125}%`;
+    span.style.top = `${((i * 53) % 125) - 20}%`;
+    span.style.color = i % 2 === 0 ? primary : fg;
+    span.style.fontSize = effect === 'rain45' ? `${11 + (i % 5)}px` : `${9 + (i % 4)}px`;
+    span.style.opacity = String((0.35 + ((i * 19) % 55) / 100) * opacity);
+    const dur = durBase + ((i * 7) % 10) * 0.25;
+    span.style.animation = `${animName} ${dur.toFixed(2)}s linear -${((i * 1.3) % dur).toFixed(2)}s infinite`;
+    container.appendChild(span);
+  }
+}
+
+async function renderStage() {
+  if (!pack) return;
+  const t = pack.toggles;
+  const s = draftSeeds;
+  const syn = draftSyntax;
+  const bg = s.background || '#0b1020';
+  const sb = s.sidebar || '#070b17';
+  const card = s.card || '#11182c';
+  const fg = s.foreground || '#e2e8f0';
+  const pri = s.primary || '#60a5fa';
+  const pfg = s.primaryForeground || '#07101e';
+  const code = s.codeForeground || pri;
+  const link = s.link || pri;
+
+  $('stageLabel').textContent = `${pack.meta.displayName || pack.slug} · ${palLabel.value || selectedVariantSlug}`;
+
+  const mockSb = $('mockSidebar');
+  mockSb.style.background = sb;
+  mockSb.style.color = fg;
+  mockSb.style.borderRightColor = s.border || 'rgba(128,128,128,0.22)';
+  $('mockSbActive').style.color = pri;
+
+  const mockMain = $('mockMain');
+  mockMain.style.background = bg;
+  mockMain.style.color = fg;
+
+  const userMsg = $('mockUserMsg');
+  userMsg.style.background = card;
+  userMsg.style.borderColor = s.cardBorder || 'rgba(128,128,128,0.25)';
+
+  $('mockInlineCode').style.color = code;
+  $('mockLink').style.color = link;
+
+  $('mockCodeBlock').innerHTML =
+    `<span style="color:${syn.comment || '#7c93b8'}">// live syntax preview</span>\n` +
+    `<span style="color:${syn.keyword || '#a78bfa'}">const</span> <span style="color:${syn.variable || fg}">mood</span> = <span style="color:${syn.string || '#6ee7b7'}">"${t.effectOverlay || 'rain45'}"</span>;\n` +
+    `<span style="color:${syn.function || pri}">applyTheme</span>(<span style="color:${syn.number || '#fbbf24'}">98</span>);`;
+
+  $('mockOk').style.color = s.success || '#4ade80';
+  $('mockWarn').style.color = s.warning || '#fbbf24';
+  $('mockErr').style.color = s.error || '#fb7185';
+
+  const comp = $('mockComposer');
+  comp.style.background = card;
+  comp.style.borderColor = s.cardBorder || 'rgba(128,128,128,0.25)';
+  const send = $('mockSend');
+  send.style.background = pri;
+  send.style.color = pfg;
+
+  const veil = $('chatVeil');
+  veil.style.background = bg;
+  veil.classList.toggle('on', strongContrastPreview);
+  $('chatScan').style.display = t.crtScanlines ? 'block' : 'none';
+  $('homeScan').style.display = t.crtScanlines ? 'block' : 'none';
+
+  const mockHome = $('mockHome');
+  mockHome.style.background = bg;
+  mockHome.style.color = fg;
+  $('homeComposer').style.background = card;
+  $('homeComposer').style.borderColor = s.cardBorder || 'rgba(128,128,128,0.25)';
+  $('homeSend').style.background = pri;
+  $('homeSend').style.color = pfg;
+  const banner = $('homeBannerPreview');
+  if (t.homeWallpaper === 'ascii' && t.homeBannerText) {
+    banner.textContent = t.homeBannerText;
+    banner.style.color = link;
+    banner.style.display = 'block';
+  } else {
+    banner.style.display = 'none';
+  }
+
+  const fx = t.effectOverlay || 'rain45';
+  const sp = t.rainSpeed || 'medium';
+  const den = t.rainDensity || 'medium';
+  const op = Number(t.rainOpacity ?? 0.45);
+  renderStageOverlay($('chatFx'), fx, sp, den, op, link, pri);
+  renderStageOverlay($('homeFx'), t.homeWallpaper === 'ascii' ? fx : 'none', sp, den, Math.min(0.9, op + 0.15), link, pri);
+
+  const mascotEl = $('stageMascot') as HTMLImageElement;
+  if (t.mascotEnabled && pack.mascots.length) {
+    const mFile = pack.mascots.includes(t.mascotFile) ? t.mascotFile : pack.mascots[0];
+    const mUrl = await getPreviewImage('mascot', mFile);
+    if (mUrl) {
+      mascotEl.src = mUrl;
+      mascotEl.style.display = 'block';
+      const pos = t.mascotPosition === 'left' ? 'left' : 'right';
+      const ox = Math.round((t.mascotOffsetX ?? 24) * 0.48);
+      const oy = Math.round((t.mascotOffsetY ?? 160) * 0.48);
+      mascotEl.style.left = pos === 'left' ? `${ox}px` : 'auto';
+      mascotEl.style.right = pos === 'right' ? `${ox}px` : 'auto';
+      mascotEl.style.bottom = `${Math.max(10, oy)}px`;
+      mascotEl.style.transform = `scale(${t.mascotScale ?? 1})`;
+    } else {
+      mascotEl.style.display = 'none';
+    }
+  } else {
+    mascotEl.style.display = 'none';
+  }
+
+  let bgUrl: string | null = null;
+  if (t.backgroundMode === 'gallery' && pack.backgrounds.length) {
+    const gIdx = ((t.galleryIndex || 0) % pack.backgrounds.length + pack.backgrounds.length) % pack.backgrounds.length;
+    bgUrl = await getPreviewImage('background', pack.backgrounds[gIdx]);
+  } else {
+    bgUrl = await getPreviewImage('variant-home', selectedVariantSlug);
+  }
+
+  const chatBg = $('chatBgImg') as HTMLImageElement;
+  if (t.chatBackdrop !== 'none' && bgUrl) {
+    chatBg.src = bgUrl;
+    chatBg.style.display = 'block';
+  } else {
+    chatBg.style.display = 'none';
+  }
+
+  const homeBg = $('homeBgImg') as HTMLImageElement;
+  if (t.homeWallpaper === 'official' && bgUrl) {
+    homeBg.src = bgUrl;
+    homeBg.style.display = 'block';
+  } else {
+    homeBg.style.display = 'none';
+  }
+}
+
+function renderContrastBadges() {
+  contrastBadges.innerHTML = '';
+  const bg = draftSeeds.background || '#000000';
+  const card = draftSeeds.card || bg;
+  const checks = [
+    ['Body/BG', wcag(draftSeeds.foreground || '#fff', bg), 4.5],
+    ['Body/Card', wcag(draftSeeds.foreground || '#fff', card), 4.5],
+    ['PrimaryBtn', wcag(draftSeeds.primaryForeground || '#000', draftSeeds.primary || '#fff'), 4.5],
+    ['Code/BG', wcag(draftSeeds.codeForeground || '#fff', bg), 3.0],
+    ['Link/BG', wcag(draftSeeds.link || '#fff', bg), 3.0],
+    ['Comment', wcag(draftSyntax.comment || draftSeeds.foreground || '#fff', bg), 3.0],
+  ] as const;
+  for (const [label, ratio, min] of checks) {
+    const b = document.createElement('span');
+    b.className = `badge ${ratio >= min ? 'pass' : 'warn'}`;
+    b.textContent = `${ratio >= min ? '✓' : '!'} ${label} ${ratio}:1`;
+    contrastBadges.appendChild(b);
+  }
 }
 
 function renderPaletteTab() {
@@ -122,52 +356,41 @@ function renderPaletteTab() {
     opt.selected = v.slug === selectedVariantSlug;
     variantSelect.appendChild(opt);
   }
-  const activeV = pack.variants.find((v) => v.slug === selectedVariantSlug) || pack.variants[0];
-  if (!activeV) return;
-  selectedVariantSlug = activeV.slug;
-  palLabel.value = activeV.palette.label || activeV.slug;
-  draftMode = activeV.palette.mode === 'light' ? 'light' : 'dark';
-  draftSeeds = { ...activeV.palette.seeds };
   setSeg('palModeSeg', draftMode);
-
   colorGrid.innerHTML = '';
-  for (const key of EDITABLE_SEEDS) {
+  for (const [key, niceLabel] of SEED_FIELDS) {
     const raw = (draftSeeds[key] || '#000000').slice(0, 7);
-    const div = document.createElement('div');
-    div.className = 'color-item';
-    div.innerHTML = `<label>${key}</label>`;
+    const item = document.createElement('div');
+    item.className = 'color-item';
     const inp = document.createElement('input');
     inp.type = 'color';
     inp.value = raw.length === 7 ? raw : '#4fc3f7';
+    const meta = document.createElement('div');
+    meta.className = 'color-meta';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'color-name';
+    nameEl.textContent = niceLabel;
+    const hexEl = document.createElement('div');
+    hexEl.className = 'color-hex';
+    hexEl.textContent = inp.value;
+    meta.append(nameEl, hexEl);
     inp.addEventListener('input', () => {
       draftSeeds[key] = inp.value;
-      renderPreview();
+      hexEl.textContent = inp.value;
+      renderContrastBadges();
+      renderStage();
     });
-    div.appendChild(inp);
-    colorGrid.appendChild(div);
+    item.append(inp, meta);
+    colorGrid.appendChild(item);
   }
-
-  contrastBadges.innerHTML = '';
-  const checks = [
-    ['Body/BG', activeV.contrast.bodyBg, 4.5],
-    ['Body/Card', activeV.contrast.bodyCard, 4.5],
-    ['PrimaryBtn', activeV.contrast.primaryBtn, 4.5],
-    ['Code/BG', activeV.contrast.codeBg, 3.0],
-    ['Link/BG', activeV.contrast.linkBg, 3.0],
-    ['Comment', activeV.contrast.commentBg, 3.0],
-  ] as const;
-  for (const [label, ratio, min] of checks) {
-    const b = document.createElement('span');
-    b.className = `badge ${ratio >= min ? 'pass' : 'warn'}`;
-    b.textContent = `${label} ${ratio}:1`;
-    contrastBadges.appendChild(b);
-  }
-  renderPreview();
+  renderContrastBadges();
 }
 
 variantSelect.addEventListener('change', () => {
   selectedVariantSlug = variantSelect.value;
+  loadDraftFromVariant();
   renderPaletteTab();
+  renderStage();
 });
 $('palModeSeg').querySelectorAll('button').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -185,7 +408,7 @@ $('savePaletteBtn').addEventListener('click', async () => {
   if (res?.structuredContent?.pack) {
     pack = res.structuredContent.pack;
     setStatus(res.structuredContent.buildOk === false ? 'ERROR' : 'SYNCED');
-    render();
+    renderStage();
   }
 });
 
@@ -193,12 +416,15 @@ async function patchToggles(patch: Record<string, any>) {
   if (!pack) return;
   pack.toggles = { ...pack.toggles, ...patch };
   renderToggles();
+  renderStage();
   setStatus('SYNCING...');
   const res: any = await app.callServerTool({ name: 'ts_update_toggles', arguments: { pack: pack.slug, patch } });
   if (res?.structuredContent?.pack) {
     pack = res.structuredContent.pack;
     setStatus(res.structuredContent.buildOk === false ? 'ERROR' : 'SYNCED');
-    render();
+    renderToggles();
+    renderThumbGrids();
+    renderStage();
   }
 }
 
@@ -216,14 +442,12 @@ function renderToggles() {
   const op = Math.round((t.rainOpacity ?? 0.45) * 100);
   ($('rainOpacity') as HTMLInputElement).value = String(op);
   $('rainOpacityVal').textContent = `${op}%`;
-
   $('crtScanlinesBtn').textContent = t.crtScanlines ? 'ON' : 'OFF';
   $('crtScanlinesBtn').classList.toggle('on', Boolean(t.crtScanlines));
   $('roundRobinBtn').textContent = t.roundRobin ? 'ON' : 'OFF';
   $('roundRobinBtn').classList.toggle('on', Boolean(t.roundRobin));
   $('mascotEnabledBtn').textContent = t.mascotEnabled ? 'ON' : 'OFF';
   $('mascotEnabledBtn').classList.toggle('on', Boolean(t.mascotEnabled));
-
   ($('mascotX') as HTMLInputElement).value = String(t.mascotOffsetX ?? 24);
   $('mascotXVal').textContent = `${t.mascotOffsetX ?? 24}px`;
   ($('mascotY') as HTMLInputElement).value = String(t.mascotOffsetY ?? 160);
@@ -250,111 +474,122 @@ bindSeg('homeWallpaperSeg', 'homeWallpaper');
 bindSeg('bgModeSeg', 'backgroundMode');
 bindSeg('mascotPosSeg', 'mascotPosition');
 
-$('rainOpacity').addEventListener('input', (e) => ($('rainOpacityVal').textContent = `${(e.target as HTMLInputElement).value}%`));
+$('rainOpacity').addEventListener('input', (e) => {
+  const v = Number((e.target as HTMLInputElement).value);
+  $('rainOpacityVal').textContent = `${v}%`;
+  if (pack) { pack.toggles.rainOpacity = v / 100; renderStage(); }
+});
 $('rainOpacity').addEventListener('change', (e) => patchToggles({ rainOpacity: Number((e.target as HTMLInputElement).value) / 100 }));
 $('crtScanlinesBtn').addEventListener('click', () => pack && patchToggles({ crtScanlines: !pack.toggles.crtScanlines }));
 $('roundRobinBtn').addEventListener('click', () => pack && patchToggles({ roundRobin: !pack.toggles.roundRobin }));
 $('mascotEnabledBtn').addEventListener('click', () => pack && patchToggles({ mascotEnabled: !pack.toggles.mascotEnabled }));
-$('mascotX').addEventListener('input', (e) => ($('mascotXVal').textContent = `${(e.target as HTMLInputElement).value}px`));
+$('mascotX').addEventListener('input', (e) => {
+  const v = Number((e.target as HTMLInputElement).value);
+  $('mascotXVal').textContent = `${v}px`;
+  if (pack) { pack.toggles.mascotOffsetX = v; renderStage(); }
+});
 $('mascotX').addEventListener('change', (e) => patchToggles({ mascotOffsetX: Number((e.target as HTMLInputElement).value) }));
-$('mascotY').addEventListener('input', (e) => ($('mascotYVal').textContent = `${(e.target as HTMLInputElement).value}px`));
+$('mascotY').addEventListener('input', (e) => {
+  const v = Number((e.target as HTMLInputElement).value);
+  $('mascotYVal').textContent = `${v}px`;
+  if (pack) { pack.toggles.mascotOffsetY = v; renderStage(); }
+});
 $('mascotY').addEventListener('change', (e) => patchToggles({ mascotOffsetY: Number((e.target as HTMLInputElement).value) }));
-$('mascotScale').addEventListener('input', (e) => ($('mascotScaleVal').textContent = `${(Number((e.target as HTMLInputElement).value) / 100).toFixed(1)}x`));
+$('mascotScale').addEventListener('input', (e) => {
+  const v = Number((e.target as HTMLInputElement).value) / 100;
+  $('mascotScaleVal').textContent = `${v.toFixed(1)}x`;
+  if (pack) { pack.toggles.mascotScale = v; renderStage(); }
+});
 $('mascotScale').addEventListener('change', (e) => patchToggles({ mascotScale: Number((e.target as HTMLInputElement).value) / 100 }));
 $('homeBannerBtn').addEventListener('click', () => patchToggles({ homeBannerText: ($('homeBannerInput') as HTMLInputElement).value.trim() }));
 
-function renderLists() {
+async function renderThumbGrids() {
   if (!pack) return;
-  // Backgrounds
-  bgList.innerHTML = '';
+  bgGrid.innerHTML = '';
   if (!pack.backgrounds.length) {
-    bgList.innerHTML = '<div class="sub">No custom backgrounds uploaded yet.</div>';
+    bgGrid.innerHTML = '<div class="sub">No custom images yet.</div>';
   } else {
     pack.backgrounds.forEach((name, idx) => {
       const active = pack!.toggles.backgroundMode === 'gallery' && (pack!.toggles.galleryIndex % pack!.backgrounds.length) === idx;
-      const item = document.createElement('div');
-      item.className = `list-item ${active ? 'active' : ''}`;
-      item.innerHTML = `<span style="font-family:var(--mono); font-size:11.5px;">${name}</span>`;
-      const actions = document.createElement('div');
-      actions.style.display = 'flex';
-      actions.style.gap = '6px';
-      const useBtn = document.createElement('button');
-      useBtn.className = 'btn';
-      useBtn.textContent = active ? 'Active' : 'Use';
-      useBtn.addEventListener('click', () => patchToggles({ backgroundMode: 'gallery', galleryIndex: idx }));
-      const delBtn = document.createElement('button');
-      delBtn.className = 'btn danger';
-      delBtn.textContent = '×';
-      delBtn.addEventListener('click', () => deleteAsset('background', name));
-      actions.append(useBtn, delBtn);
-      item.appendChild(actions);
-      bgList.appendChild(item);
+      const card = document.createElement('div');
+      card.className = `thumb-card ${active ? 'active' : ''}`;
+      const img = document.createElement('img');
+      img.alt = name;
+      getPreviewImage('background', name).then((url) => { if (url) img.src = url; });
+      const lbl = document.createElement('div');
+      lbl.className = 'thumb-label';
+      lbl.textContent = name;
+      const del = document.createElement('button');
+      del.className = 'thumb-del';
+      del.textContent = '×';
+      del.addEventListener('click', (e) => { e.stopPropagation(); deleteAsset('background', name); });
+      card.addEventListener('click', () => patchToggles({ backgroundMode: 'gallery', galleryIndex: idx }));
+      card.append(img, lbl, del);
+      bgGrid.appendChild(card);
     });
   }
 
-  // Mascots
-  mascotList.innerHTML = '';
+  mascotGrid.innerHTML = '';
   if (!pack.mascots.length) {
-    mascotList.innerHTML = '<div class="sub">Upload a transparent PNG/WebP sprite to use a mascot.</div>';
+    mascotGrid.innerHTML = '<div class="sub">Upload a PNG/WebP sprite.</div>';
   } else {
     for (const name of pack.mascots) {
       const active = pack.toggles.mascotFile === name || (!pack.toggles.mascotFile && name === pack.mascots[0]);
-      const item = document.createElement('div');
-      item.className = `list-item ${active ? 'active' : ''}`;
-      item.innerHTML = `<span style="font-family:var(--mono); font-size:11.5px;">${name}</span>`;
-      const actions = document.createElement('div');
-      actions.style.display = 'flex';
-      actions.style.gap = '6px';
-      const useBtn = document.createElement('button');
-      useBtn.className = 'btn';
-      useBtn.textContent = active ? 'Selected' : 'Use';
-      useBtn.addEventListener('click', () => patchToggles({ mascotEnabled: true, mascotFile: name }));
-      const delBtn = document.createElement('button');
-      delBtn.className = 'btn danger';
-      delBtn.textContent = '×';
-      delBtn.addEventListener('click', () => deleteAsset('mascot', name));
-      actions.append(useBtn, delBtn);
-      item.appendChild(actions);
-      mascotList.appendChild(item);
+      const card = document.createElement('div');
+      card.className = `thumb-card mascot ${active ? 'active' : ''}`;
+      const img = document.createElement('img');
+      img.alt = name;
+      getPreviewImage('mascot', name).then((url) => { if (url) img.src = url; });
+      const lbl = document.createElement('div');
+      lbl.className = 'thumb-label';
+      lbl.textContent = name;
+      const del = document.createElement('button');
+      del.className = 'thumb-del';
+      del.textContent = '×';
+      del.addEventListener('click', (e) => { e.stopPropagation(); deleteAsset('mascot', name); });
+      card.addEventListener('click', () => patchToggles({ mascotEnabled: true, mascotFile: name }));
+      card.append(img, lbl, del);
+      mascotGrid.appendChild(card);
     }
   }
+}
 
-  // Audio tracks (multi-track mixer)
+function renderAudioList() {
+  if (!pack) return;
   audioList.innerHTML = '';
   if (!pack.audioTracks.length) {
-    audioList.innerHTML = '<div class="sub">Upload .mp3/.ogg/.wav tracks to layer them in the mixer.</div>';
-  } else {
-    for (const tr of pack.audioTracks) {
-      const isPlaying = activeAudio.has(tr.name);
-      const item = document.createElement('div');
-      item.className = `list-item ${isPlaying ? 'active' : ''}`;
-      const info = document.createElement('div');
-      info.innerHTML = `<div style="font-size:12px;">${tr.name}</div><div class="sub">${(tr.sizeBytes / 1024).toFixed(0)} KB</div>`;
-      const right = document.createElement('div');
-      right.className = 'slider-wrap';
-      const vol = document.createElement('input');
-      vol.type = 'range';
-      vol.min = '0';
-      vol.max = '100';
-      vol.value = String(trackVols.get(tr.name) ?? 60);
-      vol.style.width = '70px';
-      vol.addEventListener('input', () => {
-        trackVols.set(tr.name, Number(vol.value));
-        const el = activeAudio.get(tr.name);
-        if (el) el.volume = Number(vol.value) / 100;
-      });
-      const playBtn = document.createElement('button');
-      playBtn.className = `toggle-btn ${isPlaying ? 'on' : ''}`;
-      playBtn.textContent = isPlaying ? 'STOP' : 'PLAY';
-      playBtn.addEventListener('click', () => toggleTrack(tr.name));
-      const delBtn = document.createElement('button');
-      delBtn.className = 'btn danger';
-      delBtn.textContent = '×';
-      delBtn.addEventListener('click', () => deleteAsset('audio', tr.name));
-      right.append(vol, playBtn, delBtn);
-      item.append(info, right);
-      audioList.appendChild(item);
-    }
+    audioList.innerHTML = '<div class="sub">Upload .mp3/.ogg/.wav tracks to layer in the mixer.</div>';
+    return;
+  }
+  for (const tr of pack.audioTracks) {
+    const isPlaying = activeAudio.has(tr.name);
+    const item = document.createElement('div');
+    item.className = `list-item ${isPlaying ? 'active' : ''}`;
+    const info = document.createElement('div');
+    info.innerHTML = `<div style="font-size:11.5px;">${tr.name}</div><div class="sub">${(tr.sizeBytes / 1024).toFixed(0)} KB</div>`;
+    const right = document.createElement('div');
+    right.className = 'slider-wrap';
+    const vol = document.createElement('input');
+    vol.type = 'range'; vol.min = '0'; vol.max = '100';
+    vol.value = String(trackVols.get(tr.name) ?? 60);
+    vol.style.width = '64px';
+    vol.addEventListener('input', () => {
+      trackVols.set(tr.name, Number(vol.value));
+      const el = activeAudio.get(tr.name);
+      if (el) el.volume = Number(vol.value) / 100;
+    });
+    const playBtn = document.createElement('button');
+    playBtn.className = `toggle-btn ${isPlaying ? 'on' : ''}`;
+    playBtn.textContent = isPlaying ? 'STOP' : 'PLAY';
+    playBtn.addEventListener('click', () => toggleTrack(tr.name));
+    const delBtn = document.createElement('button');
+    delBtn.className = 'btn sm';
+    delBtn.style.color = '#fb7185';
+    delBtn.textContent = '×';
+    delBtn.addEventListener('click', () => deleteAsset('audio', tr.name));
+    right.append(vol, playBtn, delBtn);
+    item.append(info, right);
+    audioList.appendChild(item);
   }
 }
 
@@ -365,22 +600,17 @@ async function handleUpload(kind: 'background' | 'mascot' | 'audio', input: HTML
   setStatus('UPLOADING...');
   const reader = new FileReader();
   reader.onload = async () => {
-    const base64 = String(reader.result || '');
     const res: any = await app.callServerTool({
       name: 'ts_upload_asset',
-      arguments: { pack: pack!.slug, kind, filename: file.name, base64 },
+      arguments: { pack: pack!.slug, kind, filename: file.name, base64: String(reader.result || '') },
     });
-    if (res?.isError) {
-      setStatus('ERROR');
-      return;
-    }
+    if (res?.isError) { setStatus('ERROR'); return; }
     if (res?.structuredContent?.pack) pack = res.structuredContent.pack;
     setStatus('UPLOADED');
     render();
   };
   reader.readAsDataURL(file);
 }
-
 $('bgUpload').addEventListener('change', (e) => handleUpload('background', e.target as HTMLInputElement));
 $('mascotUpload').addEventListener('change', (e) => handleUpload('mascot', e.target as HTMLInputElement));
 $('audioUpload').addEventListener('change', (e) => handleUpload('audio', e.target as HTMLInputElement));
@@ -388,25 +618,20 @@ $('audioUpload').addEventListener('change', (e) => handleUpload('audio', e.targe
 async function deleteAsset(kind: 'background' | 'mascot' | 'audio', filename: string) {
   if (!pack) return;
   setStatus('DELETING...');
+  imgCache.delete(`${pack.slug}:${kind}:${filename}`);
   const res: any = await app.callServerTool({ name: 'ts_delete_asset', arguments: { pack: pack.slug, kind, filename } });
   if (res?.structuredContent?.pack) pack = res.structuredContent.pack;
   setStatus('SYNCED');
   render();
 }
 
-// Multi-track Audio Mixer
 const activeAudio = new Map<string, HTMLAudioElement>();
 const trackVols = new Map<string, number>();
 
 async function toggleTrack(name: string) {
   if (!pack) return;
   const existing = activeAudio.get(name);
-  if (existing) {
-    existing.pause();
-    activeAudio.delete(name);
-    renderLists();
-    return;
-  }
+  if (existing) { existing.pause(); activeAudio.delete(name); renderAudioList(); return; }
   setStatus('LOADING...');
   const res: any = await app.callServerTool({ name: 'ts_get_audio', arguments: { pack: pack.slug, name } });
   const dataUrl = res?.structuredContent?.dataUrl;
@@ -417,10 +642,9 @@ async function toggleTrack(name: string) {
   await el.play();
   activeAudio.set(name, el);
   setStatus('PLAYING');
-  renderLists();
+  renderAudioList();
 }
 
-// Built-in Adaptive Rain + Optional CRT Hum
 let audioCtx: AudioContext | null = null;
 let masterGain: GainNode | null = null;
 let bedFilter: BiquadFilterNode | null = null;
@@ -503,15 +727,18 @@ function render() {
   }
   renderPaletteTab();
   renderToggles();
-  renderLists();
+  renderThumbGrids();
+  renderAudioList();
+  renderStage();
 }
 
-const app = new App({ name: 'Theme Studio', version: '0.1.0' }, {});
+const app = new App({ name: 'Theme Studio', version: '0.2.0' }, {});
 app.ontoolresult = (result: any) => {
   if (result?.structuredContent?.packs) packs = result.structuredContent.packs;
   if (result?.structuredContent?.pack) {
     pack = result.structuredContent.pack;
     selectedVariantSlug = pack!.variants[0]?.slug || '';
+    loadDraftFromVariant();
   }
   render();
 };

@@ -211,13 +211,22 @@ function readPackState(slug: string) {
     mimeType: MIME_BY_EXT[path.extname(name).toLowerCase()] || 'audio/mpeg',
   }));
 
+  const mascotsDir = path.join(packDir, 'mascots');
+  const legacyMascot = path.join(packDir, 'themes', 'midnight-shibuya', 'reina-mascot.png');
+  if (fs.existsSync(legacyMascot) && listFiles(mascotsDir, MASCOT_EXTS).length === 0) {
+    try {
+      fs.mkdirSync(mascotsDir, { recursive: true });
+      fs.copyFileSync(legacyMascot, path.join(mascotsDir, 'reina-mascot.png'));
+    } catch {}
+  }
+
   return {
     slug,
     meta,
     toggles,
     variants,
     backgrounds: listFiles(path.join(packDir, 'backgrounds'), IMG_EXTS),
-    mascots: listFiles(path.join(packDir, 'mascots'), MASCOT_EXTS),
+    mascots: listFiles(mascotsDir, MASCOT_EXTS),
     audioTracks,
     hasCustomGenerator: fs.existsSync(path.join(packDir, 'generator', 'build.py')),
   };
@@ -484,6 +493,71 @@ server.registerTool(
       content: [{ type: 'text', text: `Deleted ${safe}.` }],
       structuredContent: { packs: listPacks(), pack: readPackState(pack), buildOk: comp.ok, buildOutput: comp.output },
     };
+  },
+);
+
+server.registerTool(
+  'ts_get_image',
+  {
+    title: 'Get preview thumbnail or mascot image',
+    inputSchema: {
+      pack: z.string(),
+      kind: z.enum(['background', 'mascot', 'variant-home']),
+      name: z.string().optional(),
+      variant: z.string().optional(),
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  async ({ pack, kind, name, variant }) => {
+    const packDir = safePackDir(pack);
+    if (!packDir) return { isError: true, content: [{ type: 'text', text: `Pack not found: ${pack}` }] };
+
+    let srcPath: string | null = null;
+    if (kind === 'mascot') {
+      const safe = name ? path.basename(name) : '';
+      const cand = safe ? path.join(packDir, 'mascots', safe) : '';
+      if (cand && fs.existsSync(cand)) srcPath = cand;
+      else {
+        const legacy = path.join(packDir, 'themes', 'midnight-shibuya', 'reina-mascot.png');
+        if (fs.existsSync(legacy)) srcPath = legacy;
+      }
+      if (!srcPath) return { isError: true, content: [{ type: 'text', text: 'Mascot not found' }] };
+      const ext = path.extname(srcPath).toLowerCase();
+      const mime = ext === '.webp' ? 'image/webp' : 'image/png';
+      const dataUrl = `data:${mime};base64,${fs.readFileSync(srcPath).toString('base64')}`;
+      return { content: [{ type: 'text', text: 'Loaded mascot' }], structuredContent: { dataUrl } };
+    }
+
+    if (kind === 'background' && name) {
+      const safe = path.basename(name);
+      const cand = path.join(packDir, 'backgrounds', safe);
+      if (fs.existsSync(cand)) srcPath = cand;
+    } else if (kind === 'variant-home' && variant) {
+      const vdir = path.join(packDir, 'themes', path.basename(variant));
+      for (const ext of ['.png', '.jpg', '.jpeg', '.webp']) {
+        const cand = path.join(vdir, `official-home${ext}`);
+        if (fs.existsSync(cand)) { srcPath = cand; break; }
+      }
+    }
+    if (!srcPath) return { isError: true, content: [{ type: 'text', text: 'Image not found' }] };
+
+    const cacheDir = path.join(packDir, 'backgrounds', '.cache');
+    fs.mkdirSync(cacheDir, { recursive: true });
+    const stat = fs.statSync(srcPath);
+    const key = Buffer.from(`${srcPath}:${stat.size}:${stat.mtimeMs}`).toString('base64url').slice(0, 20);
+    const thumbPath = path.join(cacheDir, `thumb-${key}.jpg`);
+    if (!fs.existsSync(thumbPath)) {
+      try {
+        await execFileAsync('ffmpeg', [
+          '-y', '-v', 'error', '-i', srcPath,
+          '-vf', 'scale=640:-1', '-q:v', '8', '-frames:v', '1', thumbPath,
+        ], { timeout: 10000 });
+      } catch (err: any) {
+        return { isError: true, content: [{ type: 'text', text: `Thumbnail failed: ${err?.message || err}` }] };
+      }
+    }
+    const dataUrl = `data:image/jpeg;base64,${fs.readFileSync(thumbPath).toString('base64')}`;
+    return { content: [{ type: 'text', text: 'Loaded image' }], structuredContent: { dataUrl } };
   },
 );
 
