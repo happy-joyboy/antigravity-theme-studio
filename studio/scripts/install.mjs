@@ -4,13 +4,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoDir = path.resolve(__dirname, '..', '..');
 const distDir = path.resolve(__dirname, '..', 'dist');
+const skillSrc = path.resolve(__dirname, '..', 'skill', 'SKILL.md');
 const pluginDir = process.env.ANTIGRAVITY_PLUGINS_DIR
   ? path.join(process.env.ANTIGRAVITY_PLUGINS_DIR, 'theme-studio')
   : path.join(os.homedir(), '.gemini', 'config', 'plugins', 'theme-studio');
 
 fs.mkdirSync(path.join(pluginDir, 'assets'), { recursive: true });
 fs.mkdirSync(path.join(pluginDir, 'studio'), { recursive: true });
+fs.mkdirSync(path.join(pluginDir, 'skills', 'theme-studio'), { recursive: true });
 
 const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect x="12" y="12" width="104" height="104" rx="24" fill="#0d1117" stroke="#60a5fa" stroke-width="4"/><circle cx="48" cy="48" r="14" fill="#4fc3f7"/><circle cx="80" cy="48" r="14" fill="#f25c54"/><circle cx="48" cy="80" r="14" fill="#0f766e"/><circle cx="80" cy="80" r="14" fill="#fbbf24"/></svg>\n`;
 fs.writeFileSync(path.join(pluginDir, 'assets', 'logo.svg'), logo, 'utf-8');
@@ -55,6 +58,18 @@ for (const file of ['server.cjs', 'rotate.cjs', 'ui.html']) {
   const tmp = `${dst}.tmp`;
   fs.copyFileSync(src, tmp);
   fs.renameSync(tmp, dst);
+}
+
+for (const [src, dst] of [
+  [skillSrc, path.join(pluginDir, 'skills', 'theme-studio', 'SKILL.md')],
+  [path.join(repoDir, 'README.md'), path.join(pluginDir, 'README.md')],
+  [path.join(repoDir, 'AGENT_GUIDE.md'), path.join(pluginDir, 'AGENT_GUIDE.md')],
+]) {
+  if (fs.existsSync(src)) {
+    const tmp = `${dst}.tmp`;
+    fs.copyFileSync(src, tmp);
+    fs.renameSync(tmp, dst);
+  }
 }
 
 console.log(JSON.stringify({ ok: true, pluginDir }, null, 2));
