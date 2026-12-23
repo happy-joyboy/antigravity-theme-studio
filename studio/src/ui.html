@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Antigravity Theme Studio</title>
+    <title>Theme Studio</title>
     <style>
       :root {
         --bg: var(--color-background-primary, #0b1020);
@@ -11,9 +11,9 @@
         --bg-card: var(--color-background-tertiary, #172038);
         --fg: var(--color-text-primary, #e2e8f0);
         --fg-muted: var(--color-text-secondary, #94a3b8);
-        --border: var(--color-border-primary, rgba(96, 165, 250, 0.22));
+        --border: var(--color-border-primary, rgba(96, 165, 250, 0.2));
         --accent: #60a5fa;
-        --accent-dim: rgba(96, 165, 250, 0.16);
+        --accent-dim: rgba(96, 165, 250, 0.14);
         --ok: #4ade80;
         --warn: #fbbf24;
         --err: #fb7185;
@@ -22,621 +22,232 @@
       }
 
       * { box-sizing: border-box; }
-      body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--fg);
-        font-family: var(--font);
-        font-size: 12.5px;
-        line-height: 1.4;
-      }
+      body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 12.5px; line-height: 1.4; }
 
-      /* Topbar */
       .topbar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-        padding: 10px 14px;
-        background: var(--bg-soft);
-        border-bottom: 1px solid var(--border);
-        position: sticky;
-        top: 0;
-        z-index: 30;
+        display: flex; align-items: center; gap: 8px; padding: 9px 14px;
+        background: var(--bg-soft); border-bottom: 1px solid var(--border);
+        position: sticky; top: 0; z-index: 40;
       }
-      .brand {
-        font-weight: 700;
-        font-size: 13.5px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-right: auto;
-      }
+      .brand { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 8px; margin-right: auto; }
       .dot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; width: 15px; height: 15px; }
       .dot-grid span { border-radius: 50%; }
-      select, input[type='text'] {
-        background: rgba(0, 0, 0, 0.28);
-        color: var(--fg);
-        border: 1px solid var(--border);
-        border-radius: 7px;
-        padding: 5px 8px;
-        font-size: 12px;
-        font-family: var(--font);
-      }
       .btn {
-        background: var(--bg-card);
-        color: var(--fg);
-        border: 1px solid var(--border);
-        border-radius: 7px;
-        padding: 5px 10px;
-        font-size: 11.5px;
-        cursor: pointer;
-        font-family: var(--font);
-        transition: opacity 0.15s;
+        background: var(--bg-card); color: var(--fg); border: 1px solid var(--border);
+        border-radius: 7px; padding: 5px 10px; font-size: 11.5px; cursor: pointer; font-family: var(--font);
       }
-      .btn:hover { opacity: 0.9; }
+      .btn:hover:not(:disabled) { opacity: 0.9; }
+      .btn:disabled { opacity: 0.4; cursor: not-allowed; }
       .btn.primary { background: var(--accent); color: #07101e; border-color: var(--accent); font-weight: 600; }
       .btn.sm { padding: 3px 7px; font-size: 10.5px; }
       .status {
-        font-family: var(--mono);
-        font-size: 10px;
-        padding: 3px 8px;
-        border-radius: 999px;
-        background: var(--accent-dim);
-        color: var(--accent);
-        border: 1px solid var(--border);
-        letter-spacing: 0.6px;
+        font-family: var(--mono); font-size: 10px; padding: 3px 8px; border-radius: 999px;
+        background: var(--accent-dim); color: var(--accent); border: 1px solid var(--border);
       }
-
-      /* New Pack Drawer */
-      .drawer {
-        display: none;
-        background: var(--bg-card);
-        border-bottom: 1px solid var(--accent);
-        padding: 10px 14px;
-      }
-      .drawer.open { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-
-      /* Split-View Workbench */
-      .workbench {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 12px;
-        padding: 12px;
-      }
-      @media (min-width: 780px) {
-        .workbench {
-          grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.95fr);
-          align-items: start;
-        }
-        .stage-col {
-          position: sticky;
-          top: 58px;
-        }
-      }
-
-      /* Live Antigravity Stage */
-      .stage-shell {
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        overflow: hidden;
-        background: var(--bg-soft);
-      }
-      .stage-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 7px 10px;
-        background: rgba(0, 0, 0, 0.28);
+      .banner {
+        display: none; padding: 6px 14px; font-family: var(--mono); font-size: 11px;
         border-bottom: 1px solid var(--border);
       }
-      .stage-pill {
-        font-family: var(--mono);
-        font-size: 10px;
-        color: var(--fg-muted);
-      }
-      .stage-viewport {
-        position: relative;
-        height: 255px;
-        overflow: hidden;
-        transition: height 0.2s ease;
-      }
-      @media (min-width: 780px) {
-        .stage-viewport { height: 470px; }
-      }
-      .stage-viewport.collapsed { height: 0 !important; }
+      .banner.err { display: block; background: rgba(251, 113, 133, 0.14); color: var(--err); }
+      .banner.ok { display: block; background: rgba(74, 222, 128, 0.12); color: var(--ok); }
 
-      /* Mock Chat View inside Stage */
-      .mock-chat {
-        display: flex;
-        width: 100%;
-        height: 100%;
+      /* Mobile/narrow custom theme picker button */
+      .picker-wrap { position: relative; }
+      .picker-pop {
+        display: none; position: absolute; right: 0; top: 36px; width: 250px; max-height: 320px; overflow-y: auto;
+        background: var(--bg-soft); border: 1px solid var(--border); border-radius: 10px; padding: 6px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); z-index: 50;
       }
-      .mock-sidebar {
-        width: 110px;
-        flex-shrink: 0;
-        padding: 10px 8px;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        border-right: 1px solid rgba(255, 255, 255, 0.08);
-        font-size: 10px;
-      }
-      .mock-sb-title {
-        font-family: var(--mono);
-        font-size: 8.5px;
-        opacity: 0.6;
-        letter-spacing: 1px;
-        margin-bottom: 2px;
-      }
-      .mock-sb-item {
-        padding: 5px 6px;
-        border-radius: 5px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        opacity: 0.72;
-      }
-      .mock-sb-item.active {
-        opacity: 1;
-        font-weight: 600;
-        background: rgba(128, 128, 128, 0.18);
-      }
-      .mock-main {
-        position: relative;
-        flex: 1;
-        overflow: hidden;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-      }
-      .stage-bg-img {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        opacity: 0.26;
-        pointer-events: none;
-      }
-      .stage-fx {
-        position: absolute;
-        inset: 0;
-        overflow: hidden;
-        pointer-events: none;
-      }
-      .stage-scan {
-        position: absolute;
-        inset: 0;
-        background: repeating-linear-gradient(
-          to bottom,
-          rgba(0, 0, 0, 0.22) 0px,
-          rgba(0, 0, 0, 0.22) 1px,
-          transparent 1px,
-          transparent 4px
-        );
-        opacity: 0.45;
-        pointer-events: none;
-      }
-      .stage-veil {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        display: none;
-      }
-      .stage-veil.on { display: block; opacity: 0.55; }
+      .picker-pop.open { display: grid; gap: 4px; }
+      @media (min-width: 1050px) { .picker-wrap { display: none; } }
 
+      /* New Theme Drawer */
+      .drawer {
+        display: none; padding: 14px; background: var(--bg-card); border-bottom: 1px solid var(--accent);
+      }
+      .drawer.open { display: block; }
+      .drawer-grid { display: grid; gap: 10px; max-width: 820px; }
+      .drawer-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      input[type='text'] {
+        background: rgba(0, 0, 0, 0.28); color: var(--fg); border: 1px solid var(--border);
+        border-radius: 7px; padding: 6px 9px; font-size: 12px; font-family: var(--font);
+      }
+      .path-cue { font-family: var(--mono); font-size: 10.5px; color: var(--fg-muted); }
+      .starter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+      .starter-card {
+        border: 1px solid var(--border); border-radius: 8px; padding: 8px; cursor: pointer;
+        background: rgba(0, 0, 0, 0.22); text-align: left; color: var(--fg);
+      }
+      .starter-card.active { border-color: var(--accent); background: var(--accent-dim); }
+      .swatches { display: flex; gap: 4px; margin-bottom: 6px; }
+      .swatches i { display: block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.18); }
+
+      /* 3-Column Full-Window Layout */
+      .studio {
+        display: grid; grid-template-columns: 1fr; gap: 12px; padding: 12px;
+      }
+      .rail { display: none; }
+      @media (min-width: 1050px) {
+        .studio { grid-template-columns: 220px minmax(0, 1fr) 340px; align-items: start; }
+        .rail {
+          display: flex; flex-direction: column; gap: 6px; position: sticky; top: 56px;
+          max-height: calc(100vh - 72px); overflow-y: auto;
+          background: var(--bg-soft); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+        }
+        .stage-col { position: sticky; top: 56px; }
+      }
+
+      .rail-title { font-family: var(--mono); font-size: 9.5px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--fg-muted); padding: 2px 4px; }
+      .theme-item {
+        display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px;
+        border: 1px solid transparent; cursor: pointer; background: transparent; color: var(--fg); width: 100%; text-align: left;
+      }
+      .theme-item:hover { background: rgba(128, 128, 128, 0.12); }
+      .theme-item.active { border-color: var(--accent); background: var(--accent-dim); }
+      .t-dots { display: flex; gap: 2px; flex-shrink: 0; }
+      .t-dots i { width: 8px; height: 14px; border-radius: 2px; border: 1px solid rgba(255,255,255,0.16); display: block; }
+      .t-meta { min-width: 0; flex: 1; }
+      .t-name { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .t-sub { font-family: var(--mono); font-size: 9.5px; color: var(--fg-muted); }
+
+      /* Live Stage */
+      .stage-shell { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--bg-soft); }
+      .stage-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; background: rgba(0,0,0,0.28); border-bottom: 1px solid var(--border); }
+      .stage-viewport { position: relative; height: 260px; overflow: hidden; }
+      @media (min-width: 1050px) { .stage-viewport { height: 520px; } }
+      .mock-chat { display: flex; width: 100%; height: 100%; }
+      .mock-chat.hidden { display: none; }
+      .mock-sidebar { width: 115px; flex-shrink: 0; padding: 10px 8px; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid rgba(255,255,255,0.08); font-size: 10px; }
+      .mock-sb-item { padding: 5px 6px; border-radius: 5px; opacity: 0.72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .mock-sb-item.active { opacity: 1; font-weight: 600; background: rgba(128,128,128,0.18); }
+      .mock-main { position: relative; flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; }
+      .stage-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.28; pointer-events: none; }
+      .stage-fx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+      .stage-scan { position: absolute; inset: 0; background: repeating-linear-gradient(to bottom, rgba(0,0,0,0.22) 0px, rgba(0,0,0,0.22) 1px, transparent 1px, transparent 4px); opacity: 0.45; pointer-events: none; }
+      .stage-veil { position: absolute; inset: 0; pointer-events: none; display: none; opacity: 0.55; }
+      .stage-veil.on { display: block; }
       @keyframes fxRain { from { transform: translate(0, 0); } to { transform: translate(-180px, 180px); } }
       @keyframes fxSnow { from { transform: translate(0, 0); } to { transform: translate(-40px, 180px); } }
       @keyframes fxDust { from { transform: translate(0, 0); } to { transform: translate(40px, -180px); } }
-      .fx-p {
-        position: absolute;
-        font-family: var(--mono);
-        user-select: none;
-        will-change: transform;
-      }
-
-      .mock-messages {
-        position: relative;
-        z-index: 4;
-        padding: 12px 14px;
-        display: flex;
-        flex-direction: column;
-        gap: 9px;
-        font-size: 11px;
-        line-height: 1.45;
-      }
-      .mock-user-msg {
-        align-self: flex-end;
-        max-width: 78%;
-        padding: 7px 10px;
-        border-radius: 9px;
-        border: 1px solid rgba(128, 128, 128, 0.25);
-        font-size: 11px;
-      }
-      .mock-asst-msg {
-        max-width: 90%;
-      }
-      .mock-code-inline {
-        font-family: var(--mono);
-        font-size: 10px;
-        padding: 1px 4px;
-        border-radius: 4px;
-        background: rgba(128, 128, 128, 0.16);
-      }
-      .mock-code-block {
-        margin-top: 6px;
-        padding: 7px 9px;
-        border-radius: 7px;
-        font-family: var(--mono);
-        font-size: 9.8px;
-        background: rgba(128, 128, 128, 0.11);
-        border: 1px solid rgba(128, 128, 128, 0.18);
-        white-space: pre;
-        overflow: hidden;
-      }
-      .mock-statuses {
-        display: flex;
-        gap: 6px;
-        margin-top: 5px;
-        font-family: var(--mono);
-        font-size: 9px;
-      }
-      .mock-pill {
-        padding: 1px 6px;
-        border-radius: 999px;
-        border: 1px solid currentColor;
-      }
-      .mock-composer {
-        position: relative;
-        z-index: 6;
-        margin: 8px 12px 10px;
-        padding: 6px 8px;
-        border-radius: 9px;
-        border: 1px solid rgba(128, 128, 128, 0.25);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        font-size: 10.5px;
-      }
-      .mock-send {
-        padding: 3px 9px;
-        border-radius: 6px;
-        font-size: 10px;
-        font-weight: 600;
-      }
-      .stage-mascot {
-        position: absolute;
-        z-index: 5;
-        pointer-events: none;
-        image-rendering: pixelated;
-        height: 92px;
-        width: auto;
-        transform-origin: bottom center;
-      }
-
-      /* Mock Home View inside Stage */
-      .mock-home {
-        display: none;
-        position: relative;
-        width: 100%;
-        height: 100%;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-      }
+      .fx-p { position: absolute; font-family: var(--mono); user-select: none; will-change: transform; }
+      .mock-messages { position: relative; z-index: 4; padding: 14px; display: flex; flex-direction: column; gap: 9px; font-size: 11px; }
+      .mock-user { align-self: flex-end; max-width: 78%; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(128,128,128,0.25); }
+      .mock-code { margin-top: 6px; padding: 7px 9px; border-radius: 7px; font-family: var(--mono); font-size: 9.8px; background: rgba(128,128,128,0.12); border: 1px solid rgba(128,128,128,0.18); white-space: pre; }
+      .mock-composer { position: relative; z-index: 6; margin: 8px 12px 10px; padding: 6px 8px; border-radius: 9px; border: 1px solid rgba(128,128,128,0.25); display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; }
+      .mock-send { padding: 3px 9px; border-radius: 6px; font-size: 10px; font-weight: 600; }
+      .stage-mascot { position: absolute; z-index: 5; pointer-events: none; image-rendering: pixelated; height: 92px; transform-origin: bottom center; }
+      .mock-home { display: none; position: relative; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
       .mock-home.active { display: flex; }
-      .mock-chat.hidden { display: none; }
-      .mock-home-img {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 12%, rgba(0,0,0,0.6) 35%, rgba(0,0,0,0.25) 55%, rgba(0,0,0,0.07) 72%, transparent 88%);
-        mask-image: linear-gradient(to bottom, #000 0%, #000 12%, rgba(0,0,0,0.6) 35%, rgba(0,0,0,0.25) 55%, rgba(0,0,0,0.07) 72%, transparent 88%);
-        pointer-events: none;
-      }
-      .mock-home-greeting-banner {
-        position: absolute;
-        top: 18px;
-        left: 18px;
-        z-index: 5;
-        font-family: var(--mono);
-        font-size: 11px;
-        letter-spacing: 2px;
-        opacity: 0.78;
-      }
-      .mock-home-pill {
-        position: relative;
-        z-index: 5;
-        padding: 6px 14px;
-        border-radius: 999px;
-        backdrop-filter: blur(8px);
-        background: rgba(0, 0, 0, 0.35);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        font-size: 13px;
-        font-weight: 600;
-        margin-bottom: 12px;
-      }
-      .mock-home-composer {
-        position: relative;
-        z-index: 5;
-        width: 72%;
-        max-width: 340px;
-        padding: 8px 10px;
-        border-radius: 10px;
-        border: 1px solid rgba(128, 128, 128, 0.28);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 10.5px;
-      }
+      .mock-home-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 18%, rgba(0,0,0,0.4) 55%, transparent 90%); mask-image: linear-gradient(to bottom, #000 0%, #000 18%, rgba(0,0,0,0.4) 55%, transparent 90%); pointer-events: none; }
+      .mock-home-pill { position: relative; z-index: 5; padding: 6px 14px; border-radius: 999px; backdrop-filter: blur(8px); background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.18); font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+      .mock-home-banner { position: absolute; top: 18px; left: 18px; z-index: 5; font-family: var(--mono); font-size: 12px; letter-spacing: 2px; }
+      .mock-home-comp { position: relative; z-index: 5; width: 72%; max-width: 340px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(128,128,128,0.28); display: flex; justify-content: space-between; align-items: center; }
 
-      /* Inspector Controls */
-      .tabs {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 5px;
-        margin-bottom: 10px;
-      }
-      .tab {
-        background: var(--bg-soft);
-        color: var(--fg-muted);
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 7px 4px;
-        font-size: 11.5px;
-        cursor: pointer;
-        font-weight: 500;
-      }
-      .tab.active {
-        background: var(--accent-dim);
-        color: var(--accent);
-        border-color: var(--accent);
-        font-weight: 600;
-      }
+      /* Inspector */
+      .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 10px; }
+      .tab { background: var(--bg-soft); color: var(--fg-muted); border: 1px solid var(--border); border-radius: 8px; padding: 7px 4px; font-size: 11.5px; cursor: pointer; }
+      .tab.active { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); font-weight: 600; }
       .panel { display: none; }
       .panel.active { display: block; }
-      .card {
-        background: var(--bg-soft);
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        padding: 11px;
-        margin-bottom: 10px;
-      }
-      .card-title {
-        font-family: var(--mono);
-        font-size: 9.5px;
-        letter-spacing: 1.3px;
-        text-transform: uppercase;
-        color: var(--fg-muted);
-        margin: 0 0 8px 0;
-      }
-      .row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 6px 0;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.11);
-      }
+      .card { background: var(--bg-soft); border: 1px solid var(--border); border-radius: 10px; padding: 11px; margin-bottom: 10px; }
+      .card-title { font-family: var(--mono); font-size: 9.5px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--fg-muted); margin: 0 0 4px 0; }
+      .cue { font-size: 11px; color: var(--fg-muted); margin: 0 0 8px 0; }
+      .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(148,163,184,0.1); }
       .row:last-child { border-bottom: none; padding-bottom: 0; }
-      .sub { font-family: var(--mono); font-size: 10px; color: var(--fg-muted); }
-
-      .seg {
-        display: inline-flex;
-        border: 1px solid var(--border);
-        border-radius: 7px;
-        overflow: hidden;
-        background: rgba(0, 0, 0, 0.25);
-      }
-      .seg button {
-        background: transparent;
-        color: var(--fg-muted);
-        border: none;
-        padding: 4px 8px;
-        font-size: 11px;
-        cursor: pointer;
-      }
-      .seg button.active {
-        background: var(--accent);
-        color: #07101e;
-        font-weight: 600;
-      }
-      .toggle-btn {
-        background: rgba(0, 0, 0, 0.28);
-        color: var(--fg-muted);
-        border: 1px solid var(--border);
-        border-radius: 999px;
-        padding: 4px 10px;
-        font-size: 10.5px;
-        font-family: var(--mono);
-        cursor: pointer;
-        min-width: 50px;
-      }
-      .toggle-btn.on {
-        background: var(--accent);
-        color: #07101e;
-        border-color: var(--accent);
-        font-weight: 700;
-      }
-
-      /* Colors */
-      .color-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 6px;
-        margin-top: 6px;
-      }
-      .color-item {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding: 5px 7px;
-        border: 1px solid var(--border);
-        border-radius: 7px;
-        background: rgba(0, 0, 0, 0.22);
-      }
-      .color-item input[type='color'] {
-        width: 24px;
-        height: 22px;
-        border: none;
-        background: transparent;
-        cursor: pointer;
-        padding: 0;
-        flex-shrink: 0;
-      }
-      .color-meta { min-width: 0; flex: 1; }
-      .color-name { font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .color-hex { font-family: var(--mono); font-size: 9.5px; color: var(--fg-muted); }
-
+      .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; background: rgba(0,0,0,0.24); }
+      .seg button { background: transparent; color: var(--fg-muted); border: none; padding: 4px 8px; font-size: 11px; cursor: pointer; }
+      .seg button.active { background: var(--accent); color: #07101e; font-weight: 600; }
+      .toggle { background: rgba(0,0,0,0.28); color: var(--fg-muted); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: 10.5px; font-family: var(--mono); cursor: pointer; min-width: 48px; }
+      .toggle.on { background: var(--accent); color: #07101e; border-color: var(--accent); font-weight: 700; }
+      .color-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
+      .color-item { display: flex; align-items: center; gap: 6px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 7px; background: rgba(0,0,0,0.2); }
+      .color-item input[type='color'] { width: 22px; height: 20px; border: none; background: transparent; padding: 0; cursor: pointer; }
       .badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
       .badge { font-family: var(--mono); font-size: 9.5px; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border); }
-      .badge.pass { color: var(--ok); border-color: rgba(74, 222, 128, 0.4); }
-      .badge.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.45); }
-
-      /* Visual Thumbnail Grids */
-      .thumb-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
-        gap: 7px;
-        margin-top: 8px;
-      }
-      .thumb-card {
-        position: relative;
-        border-radius: 7px;
-        overflow: hidden;
-        border: 2px solid transparent;
-        background: rgba(0, 0, 0, 0.35);
-        cursor: pointer;
-        aspect-ratio: 16 / 10;
-        display: grid;
-        place-items: center;
-      }
-      .thumb-card.mascot { aspect-ratio: 1 / 1; padding: 4px; }
-      .thumb-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-      .thumb-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .badge.pass { color: var(--ok); border-color: rgba(74,222,128,0.4); }
+      .badge.warn { color: var(--warn); border-color: rgba(251,191,36,0.45); }
+      .thumb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 6px; margin-top: 8px; }
+      .thumb-card { position: relative; border-radius: 7px; overflow: hidden; border: 2px solid transparent; background: rgba(0,0,0,0.3); cursor: pointer; aspect-ratio: 16/10; display: grid; place-items: center; }
+      .thumb-card.mascot { aspect-ratio: 1/1; padding: 4px; }
+      .thumb-card.active { border-color: var(--accent); }
+      .thumb-card img { width: 100%; height: 100%; object-fit: cover; }
       .thumb-card.mascot img { object-fit: contain; image-rendering: pixelated; }
-      .thumb-label {
-        position: absolute;
-        bottom: 0;
-        inset-inline: 0;
-        font-family: var(--mono);
-        font-size: 8px;
-        padding: 2px 4px;
-        background: rgba(0, 0, 0, 0.65);
-        color: #fff;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .thumb-del {
-        position: absolute;
-        top: 2px;
-        right: 2px;
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        border: none;
-        background: rgba(0, 0, 0, 0.72);
-        color: #fb7185;
-        font-size: 11px;
-        line-height: 1;
-        cursor: pointer;
-        display: none;
-      }
+      .thumb-del { position: absolute; top: 2px; right: 2px; width: 16px; height: 16px; border-radius: 50%; border: none; background: rgba(0,0,0,0.75); color: var(--err); font-size: 11px; cursor: pointer; display: none; }
       .thumb-card:hover .thumb-del { display: grid; place-items: center; }
-
-      .list { display: grid; gap: 6px; margin-top: 8px; }
-      .list-item {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 7px 9px;
-        border-radius: 8px;
-        border: 1px solid var(--border);
-        background: rgba(0, 0, 0, 0.22);
-      }
-      .list-item.active { border-color: var(--accent); background: var(--accent-dim); }
-      .slider-wrap { display: flex; align-items: center; gap: 6px; }
-      input[type='range'] { width: 96px; accent-color: var(--accent); }
-      .val { font-family: var(--mono); font-size: 10.5px; color: var(--fg-muted); min-width: 34px; text-align: right; }
-
-      .upload-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        padding: 4px 9px;
-        border-radius: 7px;
-        border: 1px dashed var(--accent);
-        color: var(--accent);
-        cursor: pointer;
-        font-size: 11px;
-        background: var(--accent-dim);
-      }
+      .upload-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 7px; border: 1px dashed var(--accent); color: var(--accent); background: var(--accent-dim); font-size: 11px; cursor: pointer; }
       .upload-btn input { display: none; }
+      .slider-wrap { display: flex; align-items: center; gap: 6px; }
+      input[type='range'] { width: 92px; accent-color: var(--accent); }
+      .val { font-family: var(--mono); font-size: 10.5px; color: var(--fg-muted); min-width: 34px; text-align: right; }
+      .list { display: grid; gap: 6px; margin-top: 8px; }
+      .list-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--border); background: rgba(0,0,0,0.2); }
+      .action-bar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
     </style>
   </head>
   <body>
     <div class="topbar">
       <div class="brand">
         <div class="dot-grid">
-          <span style="background:#4fc3f7"></span>
-          <span style="background:#f25c54"></span>
-          <span style="background:#0f766e"></span>
-          <span style="background:#fbbf24"></span>
+          <span style="background:#4fc3f7"></span><span style="background:#f25c54"></span>
+          <span style="background:#0f766e"></span><span style="background:#fbbf24"></span>
         </div>
         Theme Studio
       </div>
-      <select id="packSelect"></select>
-      <button class="btn primary" id="newPackBtn">+ New Pack</button>
-      <button class="btn" id="exportBtn">Export</button>
+      <div class="picker-wrap">
+        <button class="btn" id="pickerBtn">Themes ▾</button>
+        <div class="picker-pop" id="pickerPop"></div>
+      </div>
+      <button class="btn primary" id="newThemeBtn">+ New Theme</button>
+      <button class="btn" id="exportBtn" title="Export clean standalone plugin copy">Export</button>
       <span class="status" id="statusPill">READY</span>
     </div>
 
-    <div id="errBanner" style="display:none; background:rgba(251,113,133,0.16); color:#fb7185; border-bottom:1px solid rgba(251,113,133,0.45); padding:6px 14px; font-family:var(--mono); font-size:11px;"></div>
+    <div class="banner" id="banner"></div>
 
-    <div class="drawer" id="newPackDrawer">
-      <input id="newPackName" type="text" placeholder="Theme name (e.g. Kyoto Dusk)" style="flex:1; min-width:140px;" />
-      <select id="newPackTemplate">
-        <option value="midnight">Midnight (Dark Blue)</option>
-        <option value="ember">Ember (Dark Crimson)</option>
-        <option value="paper">Paper (Light Jade)</option>
-        <option value="noir">Noir (Minimal Dark)</option>
-      </select>
-      <button class="btn primary" id="createPackConfirm">Create</button>
-      <button class="btn" id="createPackCancel">Cancel</button>
+    <div class="drawer" id="newDrawer">
+      <div class="drawer-grid">
+        <div class="card-title">Create New Theme</div>
+        <div class="drawer-row">
+          <input id="newName" type="text" placeholder="Theme name (e.g. Kyoto Dusk)" style="flex:1; min-width:180px;" />
+          <div class="seg" id="newModeType">
+            <button data-val="standalone" class="active">Standalone</button>
+            <button data-val="pack">Add to Current Pack</button>
+          </div>
+          <button class="btn primary" id="createConfirmBtn">Create</button>
+          <button class="btn" id="createCancelBtn">Cancel</button>
+        </div>
+        <div class="path-cue" id="pathPreview"></div>
+        <div class="cue" style="margin:0;"><strong>Start from:</strong> pick a starter palette to build on top of (you can change every color afterward).</div>
+        <div class="starter-grid" id="starterGrid"></div>
+      </div>
     </div>
 
-    <div class="workbench">
-      <!-- LEFT: LIVE INTERACTIVE ANTIGRAVITY STAGE -->
-      <div class="stage-col">
+    <div class="studio">
+      <!-- LEFT RAIL: UNIVERSAL THEME LIBRARY -->
+      <aside class="rail">
+        <div class="rail-title">Installed Themes</div>
+        <div id="libraryList" style="display:grid; gap:4px;"></div>
+        <div class="path-cue" id="pluginsDirLabel" style="margin-top:auto; padding:6px 4px; word-break:break-all;"></div>
+      </aside>
+
+      <!-- CENTER: LIVE INTERACTIVE STAGE -->
+      <section class="stage-col">
         <div class="stage-shell">
           <div class="stage-bar">
             <div class="seg" id="stageModeSeg">
-              <button data-val="chat" class="active">Chat View</button>
-              <button data-val="home">Home View</button>
+              <button data-val="chat" class="active">Chat</button>
+              <button data-val="home">Home</button>
             </div>
-            <span class="stage-pill" id="stageLabel">LIVE PREVIEW</span>
-            <div style="display:flex; gap:5px; align-items:center;">
-              <button class="toggle-btn" id="strongContrastBtn" title="Preview Strong Contrast veil">STRONG</button>
-              <button class="btn sm" id="collapseStageBtn" title="Collapse/Expand preview">▾</button>
-            </div>
+            <span class="path-cue" id="stageTitle">LIVE PREVIEW</span>
+            <button class="toggle" id="strongBtn">STRONG</button>
           </div>
-
-          <div class="stage-viewport" id="stageViewport">
-            <!-- Chat Preview -->
+          <div class="stage-viewport">
             <div class="mock-chat" id="mockChat">
               <div class="mock-sidebar" id="mockSidebar">
-                <div class="mock-sb-title">CONVERSATIONS</div>
-                <div class="mock-sb-item active" id="mockSbActive">Rain98 theme</div>
+                <div class="path-cue" style="font-size:8.5px;">CHATS</div>
+                <div class="mock-sb-item active" id="mockSbActive">Active thread</div>
                 <div class="mock-sb-item">Audio mixer</div>
-                <div class="mock-sb-item">Export plugin</div>
-                <div style="margin-top:auto;" class="mock-sb-item" id="mockSbFoot">● Live Stage</div>
+                <div class="mock-sb-item">Settings</div>
               </div>
               <div class="mock-main" id="mockMain">
                 <img class="stage-bg-img" id="chatBgImg" alt="" style="display:none;" />
@@ -644,239 +255,127 @@
                 <div class="stage-scan" id="chatScan"></div>
                 <div class="stage-veil" id="chatVeil"></div>
                 <img class="stage-mascot" id="stageMascot" alt="" style="display:none;" />
-
-                <div class="mock-messages" id="mockMessages">
-                  <div class="mock-user-msg" id="mockUserMsg">
-                    Make it look sharp in the rain.
-                  </div>
-                  <div class="mock-asst-msg" id="mockAsstMsg">
-                    Applied live preview with <span class="mock-code-inline" id="mockInlineCode">45° rain</span> and <span id="mockLink" style="text-decoration:underline;">WCAG AA colors</span>.
-                    <div class="mock-code-block" id="mockCodeBlock"></div>
-                    <div class="mock-statuses">
-                      <span class="mock-pill" id="mockOk">✓ pass</span>
-                      <span class="mock-pill" id="mockWarn">! warn</span>
-                      <span class="mock-pill" id="mockErr">× error</span>
-                    </div>
+                <div class="mock-messages">
+                  <div class="mock-user" id="mockUser">How does the theme feel?</div>
+                  <div>
+                    Live preview updates at 60 FPS with <code id="mockInline" style="padding:1px 4px; border-radius:4px; background:rgba(128,128,128,0.16);">code</code> &amp; <span id="mockLink" style="text-decoration:underline;">links</span>.
+                    <div class="mock-code" id="mockCode"></div>
                   </div>
                 </div>
-
                 <div class="mock-composer" id="mockComposer">
                   <span style="opacity:0.6;">Message Antigravity…</span>
                   <span class="mock-send" id="mockSend">Send</span>
                 </div>
               </div>
             </div>
-
-            <!-- Home Preview -->
             <div class="mock-home" id="mockHome">
               <img class="mock-home-img" id="homeBgImg" alt="" style="display:none;" />
               <div class="stage-fx" id="homeFx"></div>
               <div class="stage-scan" id="homeScan"></div>
-              <div class="mock-home-greeting-banner" id="homeBannerPreview" style="display:none;"></div>
-              <div class="mock-home-pill" id="homeGreetingPill">Hello, workspace</div>
-              <div class="mock-home-composer" id="homeComposer">
-                <span style="opacity:0.65;">Ask anything…</span>
+              <div class="mock-home-banner" id="homeBannerPrev" style="display:none;"></div>
+              <div class="mock-home-pill">Hello</div>
+              <div class="mock-home-comp" id="mockHomeComp">
+                <span style="opacity:0.65; font-size:10.5px;">Ask anything…</span>
                 <span class="mock-send" id="homeSend">Send</span>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- RIGHT: INSPECTOR PANEL -->
-      <div class="inspector-col">
+      <!-- RIGHT RAIL: GROUPED INSPECTOR -->
+      <section>
         <div class="tabs">
-          <button class="tab active" data-tab="palette">Colors</button>
-          <button class="tab" data-tab="backgrounds">Backdrop &amp; FX</button>
+          <button class="tab active" data-tab="colors">Colors</button>
+          <button class="tab" data-tab="backdrop">Backdrop</button>
           <button class="tab" data-tab="mascot">Mascot</button>
           <button class="tab" data-tab="audio">Audio</button>
         </div>
 
-        <!-- TAB 1: COLORS -->
-        <div class="panel active" id="tab-palette">
+        <div class="panel active" id="tab-colors">
           <div class="card">
+            <div class="card-title">Palette &amp; Contrast</div>
+            <p class="cue">Tweak colors live on the stage. WCAG badges check readability.</p>
             <div class="row">
-              <div>
-                <div style="font-weight:600;">Variant</div>
-                <div class="sub">Apply presets in Settings &gt; Appearance</div>
-              </div>
-              <select id="variantSelect"></select>
-            </div>
-            <div class="row">
-              <div>Mode</div>
-              <div class="seg" id="palModeSeg">
+              <span>Appearance Mode</span>
+              <div class="seg" id="modeSeg">
                 <button data-val="dark">Dark</button>
                 <button data-val="light">Light</button>
               </div>
             </div>
             <div class="color-grid" id="colorGrid"></div>
             <div class="badges" id="contrastBadges"></div>
-            <div id="saveAsRow" style="display:none; gap:6px; margin-top:10px; align-items:center;">
-              <input id="saveAsNameInput" type="text" maxlength="64" placeholder="New theme name…" style="flex:1;" />
-              <button class="btn primary sm" id="saveAsConfirmBtn">Create</button>
-              <button class="btn sm" id="saveAsCancelBtn">Cancel</button>
-            </div>
-            <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end;">
-              <button class="btn" id="resetPaletteBtn" title="Discard unsaved tweaks">Reset</button>
-              <button class="btn" id="rollbackBtn" title="Restore previous saved JSON snapshot">Rollback (0)</button>
-              <button class="btn" id="saveAsNewBtn" title="Save edits as a brand-new preset">Save As New</button>
-              <button class="btn primary" id="savePaletteBtn" title="Overwrite current variant (auto-snapshots first)">Save</button>
-            </div>
           </div>
         </div>
 
-        <!-- TAB 2: BACKDROP & FX -->
-        <div class="panel" id="tab-backgrounds">
+        <div class="panel" id="tab-backdrop">
           <div class="card">
-            <div class="card-title">Animated Overlay &amp; Effects</div>
-            <div class="row">
-              <div>Overlay</div>
-              <div class="seg" id="effectSeg">
-                <button data-val="none">None</button>
-                <button data-val="rain45">45° Rain</button>
-                <button data-val="snow">Snow</button>
-                <button data-val="dust">Dust</button>
-              </div>
-            </div>
-            <div class="row">
-              <div>Speed</div>
-              <div class="seg" id="rainSpeedSeg">
-                <button data-val="slow">Slow</button>
-                <button data-val="medium">Med</button>
-                <button data-val="fast">Fast</button>
-              </div>
-            </div>
-            <div class="row">
-              <div>Density</div>
-              <div class="seg" id="rainDensitySeg">
-                <button data-val="light">Light</button>
-                <button data-val="medium">Med</button>
-                <button data-val="heavy">Heavy</button>
-              </div>
-            </div>
-            <div class="row">
-              <div>Opacity</div>
-              <div class="slider-wrap">
-                <input id="rainOpacity" type="range" min="15" max="85" step="5" />
-                <span class="val" id="rainOpacityVal">45%</span>
-              </div>
-            </div>
-            <div class="row">
-              <div>CRT Scanlines</div>
-              <button class="toggle-btn" id="crtScanlinesBtn">OFF</button>
-            </div>
-            <div class="row">
-              <div>Chat Backdrop</div>
-              <div class="seg" id="chatBackdropSeg">
-                <button data-val="apartment">Image</button>
-                <button data-val="none">Solid</button>
-              </div>
-            </div>
-            <div class="row">
-              <div>Home Screen</div>
-              <div class="seg" id="homeWallpaperSeg">
-                <button data-val="official">Image</button>
-                <button data-val="ascii">ASCII</button>
-                <button data-val="none">None</button>
-              </div>
-            </div>
-            <div class="row">
-              <div>ASCII Greeting</div>
-              <div class="slider-wrap">
-                <input id="homeBannerInput" type="text" maxlength="64" placeholder="e.g. Yo, Ghost" style="width:118px;" />
-                <button class="btn sm" id="homeBannerBtn">Set</button>
-              </div>
-            </div>
+            <div class="card-title">Effects &amp; Surfaces</div>
+            <p class="cue">Lightweight CSS/SVG overlays rendered behind chat text.</p>
+            <div class="row"><span>Overlay</span><div class="seg" id="effectSeg"><button data-val="none">None</button><button data-val="rain45">Rain</button><button data-val="snow">Snow</button><button data-val="dust">Dust</button></div></div>
+            <div class="row"><span>Speed</span><div class="seg" id="speedSeg"><button data-val="slow">Slow</button><button data-val="medium">Med</button><button data-val="fast">Fast</button></div></div>
+            <div class="row"><span>Density</span><div class="seg" id="densitySeg"><button data-val="light">Light</button><button data-val="medium">Med</button><button data-val="heavy">Heavy</button></div></div>
+            <div class="row"><span>Opacity</span><div class="slider-wrap"><input id="fxOpacity" type="range" min="15" max="85" step="5" /><span class="val" id="fxOpacityVal">45%</span></div></div>
+            <div class="row"><span>CRT Scanlines</span><button class="toggle" id="scanBtn">OFF</button></div>
+            <div class="row"><span>Chat Backdrop</span><div class="seg" id="chatBgSeg"><button data-val="image">Image</button><button data-val="none">Solid</button></div></div>
+            <div class="row"><span>Home Screen</span><div class="seg" id="homeWpSeg"><button data-val="image">Image</button><button data-val="ascii">ASCII</button><button data-val="none">None</button></div></div>
+            <div class="row"><span>ASCII Greeting</span><input id="bannerInput" type="text" maxlength="64" placeholder="e.g. Yo, Ghost" style="width:130px;" /></div>
           </div>
-
           <div class="card">
             <div class="row" style="padding-top:0;">
-              <div class="card-title" style="margin:0;">Background Gallery</div>
-              <label class="upload-btn">+ Upload Image<input id="bgUpload" type="file" accept="image/png,image/jpeg,image/webp" /></label>
+              <div class="card-title" style="margin:0;">Gallery</div>
+              <label class="upload-btn">+ Upload<input id="bgUpload" type="file" accept="image/png,image/jpeg,image/webp" /></label>
             </div>
-            <div class="row">
-              <div>Source</div>
-              <div class="seg" id="bgModeSeg">
-                <button data-val="variant">Variant</button>
-                <button data-val="gallery">Gallery</button>
-              </div>
-            </div>
-            <div class="row">
-              <div>Round-Robin on New Chat</div>
-              <button class="toggle-btn" id="roundRobinBtn">OFF</button>
-            </div>
+            <p class="cue">Images are resized locally in your browser for instant loading.</p>
+            <div class="row"><span>Source</span><div class="seg" id="bgModeSeg"><button data-val="default">Default</button><button data-val="gallery">Gallery</button></div></div>
+            <div class="row"><span>Round-Robin New Chat</span><button class="toggle" id="rrBtn">OFF</button></div>
             <div class="thumb-grid" id="bgGrid"></div>
           </div>
         </div>
 
-        <!-- TAB 3: MASCOT -->
         <div class="panel" id="tab-mascot">
           <div class="card">
             <div class="row" style="padding-top:0;">
-              <div class="card-title" style="margin:0;">Plain Mascot Sprite</div>
+              <div class="card-title" style="margin:0;">Mascot Sprite</div>
               <label class="upload-btn">+ Upload PNG/WebP<input id="mascotUpload" type="file" accept="image/png,image/webp" /></label>
             </div>
-            <div class="row">
-              <div>Show Mascot</div>
-              <button class="toggle-btn" id="mascotEnabledBtn">OFF</button>
-            </div>
-            <div class="row">
-              <div>Edge</div>
-              <div class="seg" id="mascotPosSeg">
-                <button data-val="left">Left</button>
-                <button data-val="right">Right</button>
-              </div>
-            </div>
-            <div class="row">
-              <div>Horizontal (X)</div>
-              <div class="slider-wrap">
-                <input id="mascotX" type="range" min="0" max="240" step="4" />
-                <span class="val" id="mascotXVal">24px</span>
-              </div>
-            </div>
-            <div class="row">
-              <div>Height (Y)</div>
-              <div class="slider-wrap">
-                <input id="mascotY" type="range" min="0" max="500" step="10" />
-                <span class="val" id="mascotYVal">160px</span>
-              </div>
-            </div>
-            <div class="row">
-              <div>Scale</div>
-              <div class="slider-wrap">
-                <input id="mascotScale" type="range" min="50" max="150" step="10" />
-                <span class="val" id="mascotScaleVal">1.0x</span>
-              </div>
-            </div>
+            <p class="cue">Plain pixel-crisp corner sprite with no glow or clutter.</p>
+            <div class="row"><span>Show Mascot</span><button class="toggle" id="mascotBtn">OFF</button></div>
+            <div class="row"><span>Edge</span><div class="seg" id="mascotPosSeg"><button data-val="left">Left</button><button data-val="right">Right</button></div></div>
+            <div class="row"><span>Horizontal (X)</span><div class="slider-wrap"><input id="mascotX" type="range" min="0" max="240" step="4" /><span class="val" id="mascotXVal">24px</span></div></div>
+            <div class="row"><span>Height (Y)</span><div class="slider-wrap"><input id="mascotY" type="range" min="0" max="500" step="10" /><span class="val" id="mascotYVal">160px</span></div></div>
+            <div class="row"><span>Scale</span><div class="slider-wrap"><input id="mascotScale" type="range" min="50" max="150" step="10" /><span class="val" id="mascotScaleVal">1.0x</span></div></div>
             <div class="thumb-grid" id="mascotGrid"></div>
           </div>
         </div>
 
-        <!-- TAB 4: AUDIO -->
         <div class="panel" id="tab-audio">
           <div class="card">
             <div class="row" style="padding-top:0;">
-              <div class="card-title" style="margin:0;">Ambient Audio Mixer</div>
+              <div class="card-title" style="margin:0;">Ambient Audio</div>
               <label class="upload-btn">+ Upload Audio<input id="audioUpload" type="file" accept="audio/*" /></label>
             </div>
-            <div class="row">
-              <div>
-                <div>Adaptive Rain Synth</div>
-                <div class="sub" id="rainSyncLabel">Stereo pink noise + droplets</div>
-              </div>
-              <div class="slider-wrap">
-                <input id="synthVol" type="range" min="0" max="100" step="5" value="45" style="width:74px;" />
-                <button class="toggle-btn" id="synthPlayBtn">PLAY</button>
-              </div>
-            </div>
-            <div class="row">
-              <div>Subtle CRT Hum</div>
-              <button class="toggle-btn" id="crtHumBtn">OFF</button>
-            </div>
+            <p class="cue">Layer uploaded loops with built-in rain while working.</p>
+            <div class="row"><span>Rain Synth</span><div class="slider-wrap"><input id="synthVol" type="range" min="0" max="100" value="40" style="width:72px;" /><button class="toggle" id="synthBtn">PLAY</button></div></div>
             <div class="list" id="audioList"></div>
           </div>
         </div>
-      </div>
+
+        <!-- Sticky Save / Reset / Rollback / Save As New Bar -->
+        <div class="card" style="padding:9px 11px;">
+          <div id="saveAsRow" style="display:none; gap:6px; margin-bottom:8px;">
+            <input id="saveAsInput" type="text" placeholder="New theme name…" style="flex:1;" />
+            <button class="btn primary sm" id="saveAsConfirm">Create</button>
+            <button class="btn sm" id="saveAsCancel">Cancel</button>
+          </div>
+          <div class="action-bar" style="margin-top:0; padding-top:0; border-top:none;">
+            <button class="btn" id="resetBtn">Reset</button>
+            <button class="btn" id="rollbackBtn">Rollback (0)</button>
+            <button class="btn" id="saveAsBtn">Save As New</button>
+            <button class="btn primary" id="saveBtn">Save</button>
+          </div>
+        </div>
+      </section>
     </div>
 
     <script>/*__INLINE_APP_SCRIPT__*/</script>

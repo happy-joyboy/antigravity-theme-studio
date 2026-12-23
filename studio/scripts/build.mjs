@@ -18,6 +18,16 @@ await build({
   logLevel: 'info',
 });
 
+await build({
+  entryPoints: [path.join(root, 'src', 'rotate.ts')],
+  bundle: true,
+  platform: 'node',
+  target: 'node20',
+  format: 'cjs',
+  outfile: path.join(distDir, 'rotate.cjs'),
+  logLevel: 'info',
+});
+
 const uiBuild = await build({
   entryPoints: [path.join(root, 'src', 'ui.ts')],
   bundle: true,
@@ -33,4 +43,4 @@ const bundledJs = uiBuild.outputFiles[0].text;
 const template = fs.readFileSync(path.join(root, 'src', 'ui.html'), 'utf-8');
 const finalHtml = template.replace('/*__INLINE_APP_SCRIPT__*/', () => bundledJs);
 fs.writeFileSync(path.join(distDir, 'ui.html'), finalHtml, 'utf-8');
-console.log(`Built dist/server.cjs and dist/ui.html (${Buffer.byteLength(finalHtml, 'utf-8')} bytes)`);
+console.log(`Built server.cjs, rotate.cjs, ui.html (${Buffer.byteLength(finalHtml, 'utf-8')} bytes)`);
