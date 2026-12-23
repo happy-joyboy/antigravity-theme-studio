@@ -15,6 +15,7 @@ type PackState = {
   backgrounds: string[];
   mascots: string[];
   audioTracks: AudioTrack[];
+  historyCount?: number;
   hasCustomGenerator: boolean;
 };
 
@@ -47,7 +48,6 @@ const $ = (id: string) => document.getElementById(id)!;
 const statusPill = $('statusPill');
 const packSelect = $('packSelect') as HTMLSelectElement;
 const variantSelect = $('variantSelect') as HTMLSelectElement;
-const palLabel = $('palLabel') as HTMLInputElement;
 const colorGrid = $('colorGrid');
 const contrastBadges = $('contrastBadges');
 const bgGrid = $('bgGrid');
@@ -166,7 +166,6 @@ function loadDraftFromVariant() {
   draftMode = v.palette.mode === 'light' ? 'light' : 'dark';
   draftSeeds = { ...v.palette.seeds };
   draftSyntax = { ...(v.palette.syntax || {}) };
-  palLabel.value = v.palette.label || v.slug;
 }
 
 async function getPreviewImage(kind: 'background' | 'mascot' | 'variant-home', key: string): Promise<string | null> {
@@ -228,7 +227,8 @@ async function renderStage() {
   const code = s.codeForeground || pri;
   const link = s.link || pri;
 
-  $('stageLabel').textContent = `${pack.meta.displayName || pack.slug} · ${palLabel.value || selectedVariantSlug}`;
+  const activeV = pack.variants.find((v) => v.slug === selectedVariantSlug);
+  $('stageLabel').textContent = `${pack.meta.displayName || pack.slug} · ${activeV?.palette?.label || selectedVariantSlug}`;
 
   const mockSb = $('mockSidebar');
   mockSb.style.background = sb;
@@ -358,6 +358,14 @@ function renderContrastBadges() {
   }
 }
 
+function updateHistoryButton() {
+  const n = pack?.historyCount ?? 0;
+  const btn = $('rollbackBtn') as HTMLButtonElement;
+  btn.textContent = `Rollback (${n})`;
+  btn.disabled = n === 0;
+  btn.style.opacity = n === 0 ? '0.45' : '1';
+}
+
 function renderPaletteTab() {
   if (!pack) return;
   variantSelect.innerHTML = '';
@@ -396,6 +404,7 @@ function renderPaletteTab() {
     colorGrid.appendChild(item);
   }
   renderContrastBadges();
+  updateHistoryButton();
 }
 
 variantSelect.addEventListener('change', () => {
@@ -410,15 +419,70 @@ $('palModeSeg').querySelectorAll('button').forEach((btn) => {
     setSeg('palModeSeg', draftMode);
   });
 });
-palLabel.addEventListener('input', () => {
+$('resetPaletteBtn').addEventListener('click', () => {
+  loadDraftFromVariant();
+  renderPaletteTab();
   renderStage();
+  setStatus('RESET');
 });
+
+$('rollbackBtn').addEventListener('click', async () => {
+  if (!pack) return;
+  setStatus('ROLLING BACK...');
+  const res: any = await app.callServerTool({ name: 'ts_rollback', arguments: { pack: pack.slug } });
+  if (res?.isError) { setStatus('ERROR'); showError(extractToolError(res)); return; }
+  showError('');
+  if (res?.structuredContent?.pack) {
+    pack = res.structuredContent.pack;
+    loadDraftFromVariant();
+    setStatus('ROLLED BACK');
+    render();
+  }
+});
+
+$('saveAsNewBtn').addEventListener('click', () => {
+  const row = $('saveAsRow');
+  row.style.display = row.style.display === 'flex' ? 'none' : 'flex';
+  if (row.style.display === 'flex') ($('saveAsNameInput') as HTMLInputElement).focus();
+});
+$('saveAsCancelBtn').addEventListener('click', () => {
+  $('saveAsRow').style.display = 'none';
+});
+$('saveAsConfirmBtn').addEventListener('click', async () => {
+  if (!pack) return;
+  const newName = ($('saveAsNameInput') as HTMLInputElement).value.trim();
+  if (!newName) return;
+  setStatus('CREATING...');
+  const res: any = await app.callServerTool({
+    name: 'ts_save_as_variant',
+    arguments: {
+      pack: pack.slug,
+      newName,
+      sourceVariant: selectedVariantSlug,
+      mode: draftMode,
+      seeds: draftSeeds,
+      syntax: draftSyntax,
+    },
+  });
+  if (res?.isError) { setStatus('ERROR'); showError(extractToolError(res)); return; }
+  showError('');
+  ($('saveAsNameInput') as HTMLInputElement).value = '';
+  $('saveAsRow').style.display = 'none';
+  if (res?.structuredContent?.pack) {
+    pack = res.structuredContent.pack;
+    if (res.structuredContent.createdVariant) selectedVariantSlug = res.structuredContent.createdVariant;
+    loadDraftFromVariant();
+    setStatus('SAVED NEW');
+    render();
+  }
+});
+
 $('savePaletteBtn').addEventListener('click', async () => {
   if (!pack || !selectedVariantSlug) return;
-  setStatus('SYNCING...');
+  setStatus('SAVING...');
   const res: any = await app.callServerTool({
     name: 'ts_save_palette',
-    arguments: { pack: pack.slug, variant: selectedVariantSlug, label: palLabel.value, mode: draftMode, seeds: draftSeeds },
+    arguments: { pack: pack.slug, variant: selectedVariantSlug, mode: draftMode, seeds: draftSeeds },
   });
   if (res?.isError) {
     setStatus('ERROR');
@@ -429,7 +493,7 @@ $('savePaletteBtn').addEventListener('click', async () => {
   if (res?.structuredContent?.pack) {
     pack = res.structuredContent.pack;
     loadDraftFromVariant();
-    setStatus(res.structuredContent.buildOk === false ? 'ERROR' : 'SYNCED');
+    setStatus(res.structuredContent.buildOk === false ? 'ERROR' : 'SAVED');
     if (res.structuredContent.buildOk === false) showError(extractToolError(res));
     renderPaletteTab();
     renderStage();

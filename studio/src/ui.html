@@ -703,10 +703,6 @@
               <select id="variantSelect"></select>
             </div>
             <div class="row">
-              <div>Display Label</div>
-              <input id="palLabel" type="text" style="width:165px;" />
-            </div>
-            <div class="row">
               <div>Mode</div>
               <div class="seg" id="palModeSeg">
                 <button data-val="dark">Dark</button>
@@ -715,8 +711,16 @@
             </div>
             <div class="color-grid" id="colorGrid"></div>
             <div class="badges" id="contrastBadges"></div>
-            <div style="margin-top:10px; display:flex; justify-content:flex-end;">
-              <button class="btn primary" id="savePaletteBtn">Save &amp; Sync to Antigravity</button>
+            <div id="saveAsRow" style="display:none; gap:6px; margin-top:10px; align-items:center;">
+              <input id="saveAsNameInput" type="text" maxlength="64" placeholder="New theme name…" style="flex:1;" />
+              <button class="btn primary sm" id="saveAsConfirmBtn">Create</button>
+              <button class="btn sm" id="saveAsCancelBtn">Cancel</button>
+            </div>
+            <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end;">
+              <button class="btn" id="resetPaletteBtn" title="Discard unsaved tweaks">Reset</button>
+              <button class="btn" id="rollbackBtn" title="Restore previous saved JSON snapshot">Rollback (0)</button>
+              <button class="btn" id="saveAsNewBtn" title="Save edits as a brand-new preset">Save As New</button>
+              <button class="btn primary" id="savePaletteBtn" title="Overwrite current variant (auto-snapshots first)">Save</button>
             </div>
           </div>
         </div>

@@ -557,7 +557,7 @@ def install_studio() -> dict:
         "displayName": "Theme Studio",
         "description": "General-purpose Antigravity Theme Studio with an interactive live Chat/Home preview stage, WCAG contrast checker, drag-and-drop background/mascot/audio uploads, SVG effects, and 1-click export.",
         "logo": "assets/logo.svg",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "suggestedPrompts": [
             "Open Theme Studio to live-preview and customize a theme",
             "Create a new Antigravity theme pack in Theme Studio",

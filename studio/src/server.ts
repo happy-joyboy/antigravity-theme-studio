@@ -184,6 +184,64 @@ function listFiles(dir: string, exts: Set<string>) {
   return fs.readdirSync(dir).filter((n) => exts.has(path.extname(n).toLowerCase())).sort();
 }
 
+const HISTORY_LIMIT = 10;
+
+type HistoryEntry = {
+  ts: string;
+  note: string;
+  toggles: any;
+  palettes: Record<string, any>;
+};
+
+function historyPath(packDir: string): string {
+  return path.join(packDir, '.history.json');
+}
+
+function readHistory(packDir: string): HistoryEntry[] {
+  const hp = historyPath(packDir);
+  if (!fs.existsSync(hp)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(hp, 'utf-8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeHistory(packDir: string, entries: HistoryEntry[]) {
+  const hp = historyPath(packDir);
+  const tmp = path.join(packDir, '.history.json.tmp');
+  fs.writeFileSync(tmp, JSON.stringify(entries.slice(-HISTORY_LIMIT), null, 2) + '\n', 'utf-8');
+  fs.renameSync(tmp, hp);
+}
+
+function captureSnapshot(packDir: string, note: string): HistoryEntry {
+  const tp = path.join(packDir, 'toggles.json');
+  const toggles = fs.existsSync(tp) ? JSON.parse(fs.readFileSync(tp, 'utf-8')) : {};
+  const palettes: Record<string, any> = {};
+  const themesDir = path.join(packDir, 'themes');
+  if (fs.existsSync(themesDir)) {
+    for (const v of fs.readdirSync(themesDir).sort()) {
+      const pp = path.join(themesDir, v, 'palette.json');
+      if (fs.existsSync(pp)) {
+        palettes[v] = JSON.parse(fs.readFileSync(pp, 'utf-8'));
+      }
+    }
+  }
+  return { ts: new Date().toISOString(), note, toggles, palettes };
+}
+
+function pushSnapshot(packDir: string, note: string) {
+  const history = readHistory(packDir);
+  const snap = captureSnapshot(packDir, note);
+  const prev = history[history.length - 1];
+  if (prev && JSON.stringify(prev.toggles) === JSON.stringify(snap.toggles) && JSON.stringify(prev.palettes) === JSON.stringify(snap.palettes)) {
+    return;
+  }
+  history.push(snap);
+  writeHistory(packDir, history);
+}
+
 function readPackState(slug: string) {
   const packDir = safePackDir(slug);
   if (!packDir) return null;
@@ -212,13 +270,9 @@ function readPackState(slug: string) {
   }));
 
   const mascotsDir = path.join(packDir, 'mascots');
+  const mascotFiles = listFiles(mascotsDir, MASCOT_EXTS);
   const legacyMascot = path.join(packDir, 'themes', 'midnight-shibuya', 'reina-mascot.png');
-  if (fs.existsSync(legacyMascot) && listFiles(mascotsDir, MASCOT_EXTS).length === 0) {
-    try {
-      fs.mkdirSync(mascotsDir, { recursive: true });
-      fs.copyFileSync(legacyMascot, path.join(mascotsDir, 'reina-mascot.png'));
-    } catch {}
-  }
+  const mascots = mascotFiles.length > 0 ? mascotFiles : (fs.existsSync(legacyMascot) ? ['reina-mascot.png'] : []);
 
   return {
     slug,
@@ -226,8 +280,9 @@ function readPackState(slug: string) {
     toggles,
     variants,
     backgrounds: listFiles(path.join(packDir, 'backgrounds'), IMG_EXTS),
-    mascots: listFiles(mascotsDir, MASCOT_EXTS),
+    mascots,
     audioTracks,
+    historyCount: readHistory(packDir).length,
     hasCustomGenerator: fs.existsSync(path.join(packDir, 'generator', 'build.py')),
   };
 }
@@ -406,10 +461,110 @@ server.registerTool(
     if (mode) pal.mode = mode;
     if (seeds) pal.seeds = { ...pal.seeds, ...seeds };
     if (syntax) pal.syntax = { ...pal.syntax, ...syntax };
+    pushSnapshot(packDir, `Before saving ${variant}`);
     fs.writeFileSync(palPath, JSON.stringify(pal, null, 2) + '\n');
     const comp = await runCompiler([pack, '--theme-only']);
     return {
       content: [{ type: 'text', text: comp.ok ? 'Palette saved & synced.' : `Saved, compile error: ${comp.output}` }],
+      structuredContent: { packs: listPacks(), pack: readPackState(pack), buildOk: comp.ok, buildOutput: comp.output },
+    };
+  },
+);
+
+server.registerTool(
+  'ts_save_as_variant',
+  {
+    title: 'Save as new theme variant',
+    inputSchema: {
+      pack: z.string(),
+      newName: z.string().min(1).max(64),
+      sourceVariant: z.string().optional(),
+      mode: z.enum(['dark', 'light']).optional(),
+      seeds: z.record(z.string()).optional(),
+      syntax: z.record(z.string()).optional(),
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  async ({ pack, newName, sourceVariant, mode, seeds, syntax }) => {
+    const packDir = safePackDir(pack);
+    if (!packDir) return { isError: true, content: [{ type: 'text', text: `Pack not found: ${pack}` }] };
+    const trimmed = newName.trim();
+    if (RESERVED_LABELS.has(trimmed.toLowerCase())) {
+      return { isError: true, content: [{ type: 'text', text: `"${trimmed}" conflicts with a built-in Antigravity theme label.` }] };
+    }
+    const vSlug = slugify(trimmed);
+    if (!vSlug) return { isError: true, content: [{ type: 'text', text: 'Invalid theme name.' }] };
+    const vDir = path.join(packDir, 'themes', vSlug);
+    if (fs.existsSync(vDir)) {
+      return { isError: true, content: [{ type: 'text', text: `Variant "${vSlug}" already exists.` }] };
+    }
+
+    pushSnapshot(packDir, `Before creating ${vSlug}`);
+    fs.mkdirSync(vDir, { recursive: true });
+
+    let basePalette: any = { mode: 'dark', seeds: {}, syntax: {} };
+    if (sourceVariant) {
+      const srcDir = path.join(packDir, 'themes', path.basename(sourceVariant));
+      const srcPal = path.join(srcDir, 'palette.json');
+      if (fs.existsSync(srcPal)) {
+        basePalette = JSON.parse(fs.readFileSync(srcPal, 'utf-8'));
+      }
+      for (const fname of ['official-home.png', 'official-home.jpg', 'official-home.jpeg', 'official-home.webp', 'official-chat-bg.jpg']) {
+        const cand = path.join(srcDir, fname);
+        if (fs.existsSync(cand)) fs.copyFileSync(cand, path.join(vDir, fname));
+      }
+    }
+
+    const nextPal = {
+      ...basePalette,
+      id: `${pack}-${vSlug}`,
+      label: trimmed,
+      mode: mode || basePalette.mode || 'dark',
+      seeds: seeds ? { ...(basePalette.seeds || {}), ...seeds } : (basePalette.seeds || {}),
+      syntax: syntax ? { ...(basePalette.syntax || {}), ...syntax } : (basePalette.syntax || {}),
+    };
+    fs.writeFileSync(path.join(vDir, 'palette.json'), JSON.stringify(nextPal, null, 2) + '\n');
+    const comp = await runCompiler([pack, '--theme-only']);
+    return {
+      content: [{ type: 'text', text: comp.ok ? `Created new variant "${trimmed}".` : `Created, compile error: ${comp.output}` }],
+      structuredContent: {
+        packs: listPacks(),
+        pack: readPackState(pack),
+        createdVariant: vSlug,
+        buildOk: comp.ok,
+        buildOutput: comp.output,
+      },
+    };
+  },
+);
+
+server.registerTool(
+  'ts_rollback',
+  {
+    title: 'Rollback pack to previous JSON snapshot',
+    inputSchema: { pack: z.string() },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  async ({ pack }) => {
+    const packDir = safePackDir(pack);
+    if (!packDir) return { isError: true, content: [{ type: 'text', text: `Pack not found: ${pack}` }] };
+    const history = readHistory(packDir);
+    if (!history.length) {
+      return { isError: true, content: [{ type: 'text', text: 'No previous snapshot available to roll back to.' }] };
+    }
+    const prev = history.pop()!;
+    const tp = path.join(packDir, 'toggles.json');
+    fs.writeFileSync(tp, JSON.stringify(prev.toggles, null, 2) + '\n');
+    const themesDir = path.join(packDir, 'themes');
+    for (const [vSlug, pal] of Object.entries(prev.palettes || {})) {
+      const vDir = path.join(themesDir, path.basename(vSlug));
+      fs.mkdirSync(vDir, { recursive: true });
+      fs.writeFileSync(path.join(vDir, 'palette.json'), JSON.stringify(pal, null, 2) + '\n');
+    }
+    writeHistory(packDir, history);
+    const comp = await runCompiler([pack, '--theme-only']);
+    return {
+      content: [{ type: 'text', text: comp.ok ? `Rolled back (${prev.note}).` : `Rolled back, compile error: ${comp.output}` }],
       structuredContent: { packs: listPacks(), pack: readPackState(pack), buildOk: comp.ok, buildOutput: comp.output },
     };
   },
@@ -425,6 +580,7 @@ server.registerTool(
   async ({ pack, patch }) => {
     const packDir = safePackDir(pack);
     if (!packDir) return { isError: true, content: [{ type: 'text', text: `Pack not found: ${pack}` }] };
+    pushSnapshot(packDir, 'Before toggle update');
     const tp = path.join(packDir, 'toggles.json');
     const cur = fs.existsSync(tp) ? JSON.parse(fs.readFileSync(tp, 'utf-8')) : {};
     fs.writeFileSync(tp, JSON.stringify({ ...cur, ...patch }, null, 2) + '\n');
