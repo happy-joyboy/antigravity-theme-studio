@@ -7,9 +7,7 @@ Practical contract for AI agents and power users working with **Antigravity Them
 ## 1. Agent Operating Rules
 
 - **Do not rebuild Theme Studio or hand-roll boilerplate** when this plugin is already installed.
-- **UI vs. direct file edits:** Only `open_theme_studio` is exposed to the model/user; the 9 `ts_*` MCP tools have `visibility: ["app"]` and are called by the Theme Studio iframe itself.
-  - To let the user visually edit or upload assets: call `open_theme_studio`.
-  - To edit or create a theme autonomously on disk: update `<plugin>/themes/<id>.json` and `<plugin>/.studio.json` using the schemas below (never hardcode user home paths like `/home/<user>`).
+- **UI & Headless Backend:** All `ts_*` MCP tools use `visibility: ["model", "app"]`, so AI agents can call them directly as a backend (no GUI required) *or* call `open_theme_studio` for interactive editing. You can also edit `<plugin>/themes/<id>.json` and `<plugin>/.studio.<slug>.json` on disk (never hardcode user home paths like `/home/<user>`).
 - **Respect Antigravity platform boundaries:**
   - Never promise to switch the active Appearance preset programmatically (the user must click **Apply** or choose it in **Settings → Appearance → Preset**).
   - Never attempt host DOM/CSS/JS injection, global keybinding hooks, or replacing the Home `"Hello, <user>"` pill.
@@ -24,7 +22,7 @@ Practical contract for AI agents and power users working with **Antigravity Them
 ├── plugin.json                    # Plugin manifest (edit carefully; do not churn on live edits)
 ├── themes/
 │   └── <id>.json                  # Theme colors, mode, syntax & wallpaper paths [editable]
-├── .studio.json                   # Theme Studio UI/effect/mascot settings       [editable]
+├── .studio.<slug>.json            # Per-variant Theme Studio settings (falls back to .studio.json) [editable]
 ├── .history.json                  # Ring buffer of last 10 JSON snapshots      [studio-managed]
 └── assets/
     ├── gallery/                   # Uploaded background images (.png/.jpg/.jpeg/.webp, <= 4 MiB)
@@ -52,7 +50,7 @@ Practical contract for AI agents and power users working with **Antigravity Them
 | `chatBackdrop` | `'image' \| 'none'` | `'image'` | Embeds backdrop thumbnail into chat SVG when `< 340 KB`. |
 | `homeWallpaper` | `'image' \| 'ascii' \| 'none'` | `'image'` | Home screen wallpaper style. |
 | `homeOpacity` | `number` | `0.88` | Saved home opacity setting. |
-| `homeBannerText` | `string` | `''` | Optional Home Banner text centered at the top of Home SVG wallpapers (both `ascii` and `image` modes). |
+| `homeBannerText` | `string` | `''` | **Experimental** optional label centered at top of Home SVG wallpaper (leave `''` to disable; Antigravity does not allow replacing its built-in `"Hello"` pill). |
 | `backgroundMode` | `'default' \| 'gallery'` | `'default'` | Use theme's default wallpaper or cycle `assets/gallery/`. |
 | `galleryIndex` | `number` | `0` | Active index in sorted `assets/gallery/` list. |
 | `roundRobin` | `boolean` | `false` | Advances `galleryIndex` on `SessionStart` via `rotate.cjs`. |
@@ -93,15 +91,17 @@ Compiled wallpaper references are written under `wallpapers.chat.src`, `wallpape
 | Tool / Hook | Visibility | Purpose |
 | --- | --- | --- |
 | `open_theme_studio` | Public (`aux_pane` + `global`) | Opens the Theme Studio UI and returns installed themes + starters. |
-| `ts_get_theme` | `app` | Reads full state, contrast ratios, assets, and history count. |
-| `ts_create_theme` | `app` | Creates a standalone theme plugin or adds a variant to an existing pack. |
-| `ts_save_theme` | `app` | Snapshots `.history.json`, saves JSON + `.studio.json`, and compiles SVGs. |
-| `ts_save_as_new` | `app` | Clones current edits into a new theme (rejects reserved labels). |
-| `ts_rollback` | `app` | Restores the latest snapshot from `.history.json` and recompiles. |
-| `ts_upload_asset` | `app` | Validates & saves background/mascot/audio (+ optional thumbnail). |
-| `ts_delete_asset` | `app` | Deletes asset (+ thumbnail), updates `.studio.json`, recompiles. |
-| `ts_get_asset` | `app` | Returns base64 `data:` URI for live preview and audio playback. |
-| `ts_export_theme` | `app` | Exports a clean plugin copy (blocks exporting inside source plugin dir). |
+| `ts_get_theme` | `model`, `app` | Reads full state, contrast ratios, assets, and history count. |
+| `ts_create_theme` | `model`, `app` | Creates a standalone theme plugin or adds a variant to an existing pack. |
+| `ts_save_theme` | `model`, `app` | Snapshots `.history.json`, saves JSON + `.studio.<slug>.json`, compiles SVGs, returns `warnings`. |
+| `ts_save_as_new` | `model`, `app` | Clones current edits into a new theme (rejects reserved labels). |
+| `ts_rollback` | `model`, `app` | Restores the latest snapshot from `.history.json` and recompiles. |
+| `ts_upload_asset` | `model`, `app` | Validates & saves background/mascot/audio from `base64` **or** local `filePath` (+ optional `thumbBase64`), returns `warnings`. |
+| `ts_delete_asset` | `model`, `app` | Deletes asset (+ thumbnail), updates `.studio.<slug>.json`, recompiles. |
+| `ts_get_asset` | `model`, `app` | Returns base64 `data:` URI for live preview and audio playback. |
+| `ts_export_theme` | `model`, `app` | Exports a clean plugin copy (blocks exporting inside source plugin dir). |
+| `ts_validate_contrast` | `model`, `app` | Checks WCAG AA contrast ratios *before* saving (`pass: boolean`). |
+| `ts_delete_theme` | `model`, `app` | Deletes a theme variant (and removes the plugin directory if empty). |
 | `hooks.json` → `node ./studio/rotate.cjs` | `SessionStart` | Advances `galleryIndex` when `roundRobin: true`. |
 
 ---

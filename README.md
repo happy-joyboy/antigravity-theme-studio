@@ -86,7 +86,7 @@ node scripts/install.mjs
 
 - **Top bar:** `Themes ▾` (narrow screens), `+ New Theme` (drawer with **Standalone** / **Add to Current Pack** and starter templates `Midnight`, `Ember`, `Paper`, `Noir`), `Export`, and live status pill.
 - **Colors tab:** Dark/Light toggle, palette color pickers, and live **WCAG AA contrast badges** (Body, Card, Button, Code, Link).
-- **Backdrop tab:** Animated overlay (`None`, `Rain`, `Snow`, `Dust`), speed, density, opacity, CRT scanlines, Chat backdrop (`Image` / `Solid`), Home screen (`Image` / `ASCII` / `None`), Home Banner text (rendered centered at the top of the Home wallpaper), gallery uploader, source toggle (`Default` / `Gallery`), and `Round-Robin New Chat`.
+- **Backdrop tab:** Animated overlay (`None`, `Rain`, `Snow`, `Dust`), speed, density, opacity, CRT scanlines, Chat backdrop (`Image` / `Solid`), Home screen (`Image` / `ASCII` / `None`), **Home Banner (Experimental)** — optional wallpaper label (leave empty to hide; Antigravity does not allow replacing its built-in `"Hello"` pill), gallery uploader, source toggle (`Default` / `Gallery`), and `Round-Robin New Chat`.
 - **Mascot tab:** PNG/WebP uploader, enable toggle, edge (`Left` / `Right`), horizontal (`X`), height (`Y`), and `Scale` sliders.
 - **Audio tab:** Built-in Rain Synth volume/play toggle plus uploaded audio tracks.
 - **Action bar:**

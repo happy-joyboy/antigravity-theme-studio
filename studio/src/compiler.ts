@@ -319,7 +319,25 @@ export function findThemeFile(pluginPath: string, themeId: string): { file: stri
   return null;
 }
 
-export function loadStudioSettings(pluginPath: string): StudioSettings {
+function studioFilePath(pluginPath: string, themeId?: string): string {
+  if (themeId) {
+    const slug = safeSegment(themeId);
+    if (slug) return path.join(pluginPath, `.studio.${slug}.json`);
+  }
+  return path.join(pluginPath, '.studio.json');
+}
+
+export function loadStudioSettings(pluginPath: string, themeId?: string): StudioSettings {
+  if (themeId) {
+    const perVariant = studioFilePath(pluginPath, themeId);
+    if (fs.existsSync(perVariant)) {
+      try {
+        return { ...DEFAULT_STUDIO, ...JSON.parse(fs.readFileSync(perVariant, 'utf-8')) };
+      } catch {
+        return { ...DEFAULT_STUDIO };
+      }
+    }
+  }
   const sp = path.join(pluginPath, '.studio.json');
   if (!fs.existsSync(sp)) return { ...DEFAULT_STUDIO };
   try {
@@ -329,12 +347,18 @@ export function loadStudioSettings(pluginPath: string): StudioSettings {
   }
 }
 
-export function saveStudioSettings(pluginPath: string, settings: StudioSettings): void {
-  atomicWrite(path.join(pluginPath, '.studio.json'), JSON.stringify(settings, null, 2) + '\n');
+export function saveStudioSettings(pluginPath: string, settings: StudioSettings, themeId?: string): void {
+  atomicWrite(studioFilePath(pluginPath, themeId), JSON.stringify(settings, null, 2) + '\n');
 }
 
 const HISTORY_LIMIT = 10;
-type HistoryEntry = { ts: string; note: string; studio: StudioSettings; themes: Record<string, any> };
+type HistoryEntry = {
+  ts: string;
+  note: string;
+  studio: StudioSettings;
+  studioFiles?: Record<string, StudioSettings>;
+  themes: Record<string, any>;
+};
 
 function readHistory(pluginPath: string): HistoryEntry[] {
   const hp = path.join(pluginPath, '.history.json');
@@ -349,6 +373,14 @@ function readHistory(pluginPath: string): HistoryEntry[] {
 
 export function pushSnapshot(pluginPath: string, note: string): void {
   const studio = loadStudioSettings(pluginPath);
+  const studioFiles: Record<string, StudioSettings> = {};
+  if (fs.existsSync(pluginPath)) {
+    for (const f of fs.readdirSync(pluginPath).filter((n) => n.startsWith('.studio') && n.endsWith('.json')).sort()) {
+      try {
+        studioFiles[f] = { ...DEFAULT_STUDIO, ...JSON.parse(fs.readFileSync(path.join(pluginPath, f), 'utf-8')) };
+      } catch {}
+    }
+  }
   const themes: Record<string, any> = {};
   const themesDir = path.join(pluginPath, 'themes');
   if (fs.existsSync(themesDir)) {
@@ -360,8 +392,13 @@ export function pushSnapshot(pluginPath: string, note: string): void {
   }
   const history = readHistory(pluginPath);
   const prev = history[history.length - 1];
-  const next: HistoryEntry = { ts: new Date().toISOString(), note, studio, themes };
-  if (prev && JSON.stringify(prev.studio) === JSON.stringify(studio) && JSON.stringify(prev.themes) === JSON.stringify(themes)) {
+  const next: HistoryEntry = { ts: new Date().toISOString(), note, studio, studioFiles, themes };
+  if (
+    prev &&
+    JSON.stringify(prev.studio) === JSON.stringify(studio) &&
+    JSON.stringify(prev.studioFiles || {}) === JSON.stringify(studioFiles) &&
+    JSON.stringify(prev.themes) === JSON.stringify(themes)
+  ) {
     return;
   }
   history.push(next);
@@ -372,7 +409,13 @@ export function rollbackSnapshot(pluginPath: string): { ok: boolean; note?: stri
   const history = readHistory(pluginPath);
   if (!history.length) return { ok: false, error: 'No previous snapshot to roll back to.' };
   const prev = history.pop()!;
-  saveStudioSettings(pluginPath, prev.studio);
+  if (prev.studioFiles && Object.keys(prev.studioFiles).length) {
+    for (const [f, data] of Object.entries(prev.studioFiles)) {
+      atomicWrite(path.join(pluginPath, path.basename(f)), JSON.stringify(data, null, 2) + '\n');
+    }
+  } else {
+    saveStudioSettings(pluginPath, prev.studio);
+  }
   const themesDir = path.join(pluginPath, 'themes');
   fs.mkdirSync(themesDir, { recursive: true });
   for (const [file, data] of Object.entries(prev.themes || {})) {
@@ -387,7 +430,8 @@ export function readThemeState(pluginDir: string, themeId: string) {
   if (!pPath) return null;
   const found = findThemeFile(pPath, themeId);
   if (!found) return null;
-  const studio = loadStudioSettings(pPath);
+  const resolvedId = String(found.data.id || path.basename(found.file, '.json'));
+  const studio = loadStudioSettings(pPath, resolvedId);
   const gallery = listDirFiles(path.join(pPath, 'assets', 'gallery'), IMG_EXTS);
   const mascots = listDirFiles(path.join(pPath, 'assets', 'mascots'), MASCOT_EXTS);
   const audioDir = path.join(pPath, 'assets', 'audio');
@@ -533,11 +577,12 @@ function cleanStale(assetsDir: string, prefix: string, keep: string | null): voi
   }
 }
 
-export function compileTheme(pluginPath: string, themeId: string): { ok: boolean; error?: string } {
+export function compileTheme(pluginPath: string, themeId: string): { ok: boolean; error?: string; warnings?: string[] } {
   try {
+    const warnings: string[] = [];
     const found = findThemeFile(pluginPath, themeId);
     if (!found) return { ok: false, error: `Theme not found: ${themeId}` };
-    const studio = loadStudioSettings(pluginPath);
+    const studio = loadStudioSettings(pluginPath, themeId);
     const assetsDir = path.join(pluginPath, 'assets');
     fs.mkdirSync(assetsDir, { recursive: true });
     const slug = safeSegment(themeId);
@@ -559,6 +604,8 @@ export function compileTheme(pluginPath: string, themeId: string): { ok: boolean
         const buf = fs.readFileSync(src);
         if (buf.length < 340 * 1024) {
           backdropUri = `data:${mime};base64,${buf.toString('base64')}`;
+        } else {
+          warnings.push(`"${pick}" is ${Math.round(buf.length / 1024)} KB (>= 340 KB) with no thumbnail; skipped embedding into Chat SVG. Provide thumbBase64 when uploading headless.`);
         }
       }
     }
@@ -634,7 +681,7 @@ export function compileTheme(pluginPath: string, themeId: string): { ok: boolean
     cleanStale(assetsDir, `ts-${slug}-chat`, chatSvgName);
     cleanStale(assetsDir, `ts-${slug}-home`, homeSvgName);
     cleanStale(assetsDir, `ts-${slug}-mascot`, mascotSvgName);
-    return { ok: true };
+    return warnings.length ? { ok: true, warnings } : { ok: true };
   } catch (err: any) {
     return { ok: false, error: err?.message || String(err) };
   }
@@ -722,10 +769,37 @@ export function createTheme(opts: {
   return { ok: true, pluginDir, themeId, savedPath };
 }
 
+export function deleteTheme(pluginDir: string, themeId: string): { ok: boolean; deletedPlugin?: boolean; error?: string } {
+  const pPath = safePluginPath(pluginDir);
+  if (!pPath) return { ok: false, error: `Plugin not found: ${pluginDir}` };
+  const found = findThemeFile(pPath, themeId);
+  if (!found) return { ok: false, error: `Theme not found: ${themeId}` };
+  const slug = safeSegment(themeId);
+  try {
+    fs.unlinkSync(found.fullPath);
+    const assetsDir = path.join(pPath, 'assets');
+    cleanStale(assetsDir, `ts-${slug}-chat`, null);
+    cleanStale(assetsDir, `ts-${slug}-home`, null);
+    cleanStale(assetsDir, `ts-${slug}-mascot`, null);
+    const perStudio = studioFilePath(pPath, themeId);
+    if (fs.existsSync(perStudio)) fs.unlinkSync(perStudio);
+
+    const themesDir = path.join(pPath, 'themes');
+    const remaining = fs.existsSync(themesDir) ? fs.readdirSync(themesDir).filter((f) => f.endsWith('.json')) : [];
+    if (remaining.length === 0) {
+      fs.rmSync(pPath, { recursive: true, force: true });
+      return { ok: true, deletedPlugin: true };
+    }
+    return { ok: true, deletedPlugin: false };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || String(err) };
+  }
+}
+
 export function copyDirClean(src: string, dst: string): void {
   fs.mkdirSync(dst, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    if (entry.name === '.history.json' || entry.name === '.studio.json' || entry.name.endsWith('.tmp') || entry.name === '.thumbs') continue;
+    if (entry.name === '.history.json' || entry.name.startsWith('.studio') || entry.name.endsWith('.tmp') || entry.name === '.thumbs') continue;
     const s = path.join(src, entry.name);
     const d = path.join(dst, entry.name);
     if (entry.isDirectory()) copyDirClean(s, d);

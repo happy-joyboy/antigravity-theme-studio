@@ -10,8 +10,10 @@ description: Use when browsing, creating, customizing, exporting, or extending A
 ## Quick Rules
 
 - **Open UI for user edits/uploads:** call `open_theme_studio`.
-- **App-only tools:** the 9 `ts_*` MCP tools (`ts_get_theme`, `ts_create_theme`, `ts_save_theme`, `ts_save_as_new`, `ts_rollback`, `ts_upload_asset`, `ts_delete_asset`, `ts_get_asset`, `ts_export_theme`) have `visibility: ["app"]` and are invoked by the Theme Studio iframe.
-- **Direct edits:** when editing a theme on disk, update `<plugin>/themes/<id>.json` and `<plugin>/.studio.json` using cross-platform paths—never hardcode a user home directory.
+- **Direct agent backend:** all 11 `ts_*` MCP tools (`ts_get_theme`, `ts_create_theme`, `ts_save_theme`, `ts_save_as_new`, `ts_rollback`, `ts_upload_asset`, `ts_delete_asset`, `ts_get_asset`, `ts_export_theme`, `ts_validate_contrast`, `ts_delete_theme`) have `visibility: ["model", "app"]`. `ts_upload_asset` accepts local `filePath` or `base64`.
+- **Headless thumbnail caveat:** without `thumbBase64`, images `>= 340 KB` trigger a warning and skip embedding in Chat SVGs.
+- **Per-variant settings:** stored in `.studio.<slug>.json` (falling back to `.studio.json`).
+- **Home Banner (Experimental):** leave `homeBannerText: ""` unless requested. Antigravity does not allow replacing or hiding its built-in `"Hello, <name>"` Home pill.
 - **Respect platform limits:** users must select the theme in **Settings → Appearance → Preset** (or **Apply**). Never promise programmatic preset switching, host keybindings, or overriding the Home `"Hello, <user>"` pill. Never use reserved built-in preset labels (`Default`, `Tokyo Night`, `Dracula`, `Nord`, etc.).
 
 ## Paths & Limits

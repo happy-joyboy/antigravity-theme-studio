@@ -13,8 +13,10 @@ import {
   STARTER_TEMPLATES,
   atomicWrite,
   compileTheme,
+  computeContrast,
   copyDirClean,
   createTheme,
+  deleteTheme,
   findThemeFile,
   getPluginsDir,
   listAllThemes,
@@ -86,7 +88,7 @@ server.registerTool(
   {
     title: 'Get theme state',
     inputSchema: { pluginDir: z.string(), themeId: z.string() },
-    _meta: { ui: { visibility: ['app'] } },
+    _meta: { ui: { visibility: ['model', 'app'] } },
   },
   async ({ pluginDir, themeId }) => {
     const active = readThemeState(pluginDir, themeId);
@@ -113,7 +115,7 @@ server.registerTool(
       seeds: z.record(z.string()).optional(),
       syntax: z.record(z.string()).optional(),
     },
-    _meta: { ui: { visibility: ['app'] } },
+    _meta: { ui: { visibility: ['model', 'app'] } },
   },
   async (args) => {
     const created = createTheme(args);
@@ -144,7 +146,7 @@ server.registerTool(
       syntax: z.record(z.string()).optional(),
       studio: z.record(z.any()).optional(),
     },
-    _meta: { ui: { visibility: ['app'] } },
+    _meta: { ui: { visibility: ['model', 'app'] } },
   },
   async ({ pluginDir, themeId, mode, seeds, syntax, studio }) => {
     const pPath = safePluginPath(pluginDir);
@@ -161,16 +163,18 @@ server.registerTool(
       atomicWrite(found.fullPath, JSON.stringify(nextTheme, null, 2) + '\n');
     }
     if (studio) {
-      saveStudioSettings(pPath, { ...loadStudioSettings(pPath), ...studio });
+      saveStudioSettings(pPath, { ...loadStudioSettings(pPath, themeId), ...studio }, themeId);
     }
     const comp = compileTheme(pPath, themeId);
     if (!comp.ok) return { isError: true, content: [{ type: 'text', text: comp.error || 'Compile failed.' }] };
+    const note = comp.warnings?.length ? `Saved & compiled with warning: ${comp.warnings.join(' ')}` : 'Saved & compiled.';
     return {
-      content: [{ type: 'text', text: 'Saved & compiled.' }],
+      content: [{ type: 'text', text: note }],
       structuredContent: {
         pluginsDir: getPluginsDir(),
         themes: listAllThemes(),
         active: readThemeState(pluginDir, themeId),
+        warnings: comp.warnings || [],
       },
     };
   },
@@ -189,7 +193,7 @@ server.registerTool(
       seeds: z.record(z.string()).optional(),
       syntax: z.record(z.string()).optional(),
     },
-    _meta: { ui: { visibility: ['app'] } },
+    _meta: { ui: { visibility: ['model', 'app'] } },
   },
   async ({ pluginDir, sourceThemeId, newName, modeType, mode, seeds, syntax }) => {
     const trimmed = newName.trim();
@@ -227,7 +231,7 @@ server.registerTool(
   {
     title: 'Rollback to previous JSON snapshot',
     inputSchema: { pluginDir: z.string(), themeId: z.string() },
-    _meta: { ui: { visibility: ['app'] } },
+    _meta: { ui: { visibility: ['model', 'app'] } },
   },
   async ({ pluginDir, themeId }) => {
     const pPath = safePluginPath(pluginDir);
@@ -255,23 +259,39 @@ server.registerTool(
       pluginDir: z.string(),
       themeId: z.string(),
       kind: z.enum(['background', 'mascot', 'audio']),
-      filename: z.string().min(1),
-      base64: z.string().min(1),
+      filename: z.string().optional(),
+      base64: z.string().optional(),
+      filePath: z.string().optional(),
       thumbBase64: z.string().optional(),
     },
-    _meta: { ui: { visibility: ['app'] } },
+    _meta: { ui: { visibility: ['model', 'app'] } },
   },
-  async ({ pluginDir, themeId, kind, filename, base64, thumbBase64 }) => {
+  async ({ pluginDir, themeId, kind, filename, base64, filePath, thumbBase64 }) => {
     const pPath = safePluginPath(pluginDir);
     if (!pPath) return { isError: true, content: [{ type: 'text', text: 'Plugin not found.' }] };
-    const safe = safeSegment(filename);
+    let raw: Buffer;
+    let resolvedName = filename;
+    if (filePath) {
+      const abs = path.resolve(filePath);
+      if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+        return { isError: true, content: [{ type: 'text', text: `Source file not found: ${abs}` }] };
+      }
+      raw = fs.readFileSync(abs);
+      if (!resolvedName) resolvedName = path.basename(abs);
+    } else if (base64) {
+      raw = Buffer.from(base64.replace(/^data:[^;]+;base64,/, ''), 'base64');
+    } else {
+      return { isError: true, content: [{ type: 'text', text: 'Provide either base64 or filePath.' }] };
+    }
+    if (!resolvedName) return { isError: true, content: [{ type: 'text', text: 'Filename is required.' }] };
+
+    const safe = safeSegment(resolvedName);
     const ext = path.extname(safe).toLowerCase();
     const allowed = kind === 'audio' ? AUDIO_EXTS : kind === 'mascot' ? MASCOT_EXTS : IMG_EXTS;
     if (!allowed.has(ext)) return { isError: true, content: [{ type: 'text', text: `Unsupported ${kind} type: ${ext}` }] };
 
     const maxBytes = kind === 'audio' ? 12 * 1024 * 1024 : 4 * 1024 * 1024;
-    const raw = Buffer.from(base64.replace(/^data:[^;]+;base64,/, ''), 'base64');
-    if (raw.length > maxBytes) return { isError: true, content: [{ type: 'text', text: 'File exceeds size limit.' }] };
+    if (raw.length > maxBytes) return { isError: true, content: [{ type: 'text', text: `File exceeds size limit (${Math.round(raw.length / 1024)} KB > ${Math.round(maxBytes / 1024)} KB).` }] };
 
     const folder = kind === 'audio' ? 'audio' : kind === 'mascot' ? 'mascots' : 'gallery';
     const targetDir = path.join(pPath, 'assets', folder);
@@ -285,9 +305,10 @@ server.registerTool(
       fs.writeFileSync(path.join(thumbDir, `${safe}.jpg`), tRaw);
     }
 
+    let warnings: string[] = [];
     if (kind !== 'audio') {
       pushSnapshot(pPath, `Before uploading ${safe}`);
-      const studio = loadStudioSettings(pPath);
+      const studio = loadStudioSettings(pPath, themeId);
       if (kind === 'background') {
         const files = listDir(targetDir, IMG_EXTS);
         studio.backgroundMode = 'gallery';
@@ -298,17 +319,19 @@ server.registerTool(
         studio.mascotEnabled = true;
         studio.mascotFile = safe;
       }
-      saveStudioSettings(pPath, studio);
+      saveStudioSettings(pPath, studio, themeId);
       const comp = compileTheme(pPath, themeId);
       if (!comp.ok) return { isError: true, content: [{ type: 'text', text: comp.error || 'Compile failed.' }] };
+      warnings = comp.warnings || [];
     }
 
     return {
-      content: [{ type: 'text', text: `Uploaded ${safe}.` }],
+      content: [{ type: 'text', text: warnings.length ? `Uploaded ${safe} with warning: ${warnings.join(' ')}` : `Uploaded ${safe}.` }],
       structuredContent: {
         pluginsDir: getPluginsDir(),
         themes: listAllThemes(),
         active: readThemeState(pluginDir, themeId),
+        warnings,
       },
     };
   },
@@ -319,7 +342,7 @@ server.registerTool(
   {
     title: 'Delete uploaded asset',
     inputSchema: { pluginDir: z.string(), themeId: z.string(), kind: z.enum(['background', 'mascot', 'audio']), filename: z.string() },
-    _meta: { ui: { visibility: ['app'] } },
+    _meta: { ui: { visibility: ['model', 'app'] } },
   },
   async ({ pluginDir, themeId, kind, filename }) => {
     const pPath = safePluginPath(pluginDir);
@@ -333,7 +356,7 @@ server.registerTool(
     if (fs.existsSync(thumb)) fs.unlinkSync(thumb);
 
     if (kind !== 'audio') {
-      const studio = loadStudioSettings(pPath);
+      const studio = loadStudioSettings(pPath, themeId);
       if (kind === 'background') {
         const rem = listDir(targetDir, IMG_EXTS);
         if (!rem.length) { studio.backgroundMode = 'default'; studio.galleryIndex = 0; }
@@ -345,7 +368,7 @@ server.registerTool(
           if (!rem.length) studio.mascotEnabled = false;
         }
       }
-      saveStudioSettings(pPath, studio);
+      saveStudioSettings(pPath, studio, themeId);
       const comp = compileTheme(pPath, themeId);
       if (!comp.ok) return { isError: true, content: [{ type: 'text', text: comp.error || 'Compile failed.' }] };
     }
@@ -371,7 +394,7 @@ server.registerTool(
       name: z.string().optional(),
       themeId: z.string().optional(),
     },
-    _meta: { ui: { visibility: ['app'] } },
+    _meta: { ui: { visibility: ['model', 'app'] } },
   },
   async ({ pluginDir, kind, name, themeId }) => {
     const pPath = safePluginPath(pluginDir);
@@ -405,7 +428,7 @@ server.registerTool(
   {
     title: 'Export standalone plugin folder',
     inputSchema: { pluginDir: z.string(), destDir: z.string().optional() },
-    _meta: { ui: { visibility: ['app'] } },
+    _meta: { ui: { visibility: ['model', 'app'] } },
   },
   async ({ pluginDir, destDir }) => {
     const pPath = safePluginPath(pluginDir);
@@ -418,6 +441,48 @@ server.registerTool(
     return {
       content: [{ type: 'text', text: `Exported to ${out}` }],
       structuredContent: { ok: true, exportDir: out },
+    };
+  },
+);
+
+server.registerTool(
+  'ts_validate_contrast',
+  {
+    title: 'Validate palette WCAG AA contrast before saving',
+    inputSchema: {
+      seeds: z.record(z.string()),
+      syntax: z.record(z.string()).optional(),
+    },
+    _meta: { ui: { visibility: ['model', 'app'] } },
+  },
+  async ({ seeds, syntax }) => {
+    const contrast = computeContrast({ seeds, syntax: syntax || {} });
+    const pass =
+      contrast.bodyBg >= 4.5 &&
+      contrast.bodyCard >= 4.5 &&
+      contrast.primaryBtn >= 4.5 &&
+      contrast.codeBg >= 3.0 &&
+      contrast.linkBg >= 3.0;
+    return {
+      content: [{ type: 'text', text: pass ? 'Contrast passes WCAG AA.' : 'Contrast below WCAG AA threshold.' }],
+      structuredContent: { pass, contrast },
+    };
+  },
+);
+
+server.registerTool(
+  'ts_delete_theme',
+  {
+    title: 'Delete a theme variant (and plugin dir if empty)',
+    inputSchema: { pluginDir: z.string(), themeId: z.string() },
+    _meta: { ui: { visibility: ['model', 'app'] } },
+  },
+  async ({ pluginDir, themeId }) => {
+    const del = deleteTheme(pluginDir, themeId);
+    if (!del.ok) return { isError: true, content: [{ type: 'text', text: del.error || 'Delete failed.' }] };
+    return {
+      content: [{ type: 'text', text: del.deletedPlugin ? `Deleted theme ${themeId} and empty plugin ${pluginDir}.` : `Deleted theme ${themeId} from ${pluginDir}.` }],
+      structuredContent: { ...del, themes: listAllThemes() },
     };
   },
 );
