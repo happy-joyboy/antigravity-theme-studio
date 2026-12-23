@@ -488,11 +488,16 @@ export function buildEffectSvg(studio: StudioSettings, theme: any, backdropDataU
     ? `<pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1" fill="${isLight ? '#1c2422' : '#000'}" fill-opacity="0.22"/></pattern>`
     : '';
   const scanRect = studio.crtScanlines ? `<rect width="1600" height="900" fill="url(#scan)" opacity="${isLight ? '0.18' : '0.45'}"/>` : '';
-  const backdrop = !isHome && backdropDataUri
-    ? `<image href="${backdropDataUri}" width="1600" height="900" preserveAspectRatio="xMidYMid slice" opacity="${isLight ? '0.18' : '0.26'}"/>`
+  const backdrop = backdropDataUri
+    ? `<image href="${backdropDataUri}" width="1600" height="900" preserveAspectRatio="xMidYMid slice" opacity="${isHome ? '1' : isLight ? '0.18' : '0.26'}"/>`
     : '';
-  const banner = isHome && studio.homeBannerText.trim()
-    ? `<text x="58" y="88" fill="${link}" fill-opacity="0.78" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" letter-spacing="3">${escapeXml(studio.homeBannerText.trim())}</text>`
+  const trimmedBanner = (studio.homeBannerText || '').trim();
+  const banner = isHome && trimmedBanner
+    ? (() => {
+        const w = Math.min(1360, Math.max(240, trimmedBanner.length * 19 + 72));
+        const rx = Math.round(800 - w / 2);
+        return `<rect x="${rx}" y="58" width="${w}" height="52" rx="26" fill="${bg}" fill-opacity="0.62" stroke="${link}" stroke-opacity="0.38" stroke-width="1.5"/><text x="800" y="92" text-anchor="middle" fill="${link}" fill-opacity="0.96" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="24" font-weight="600" letter-spacing="3">${escapeXml(trimmedBanner)}</text>`;
+      })()
     : '';
   const style = keyframes
     ? `<style>${keyframes}.fx{animation-name:drift;animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform}.fx-fg{animation-duration:${dFg}s}.fx-mid{animation-duration:${dMid}s}.fx-bg{animation-duration:${dBg}s}@media(prefers-reduced-motion:reduce){.fx{animation:none!important}}</style>`
@@ -570,12 +575,43 @@ export function compileTheme(pluginPath: string, themeId: string): { ok: boolean
 
     // Home wallpaper
     let homeSvgName: string | null = null;
+    const bannerText = (studio.homeBannerText || '').trim();
     if (studio.homeWallpaper === 'ascii') {
       const svg = buildEffectSvg(studio, theme, null, true);
       homeSvgName = writeHashedSvg(assetsDir, `ts-${slug}-home`, svg);
       wallpapers.home = { src: `assets/${homeSvgName}`, rendering: 'auto', opacity: studio.homeOpacity };
-    } else if (studio.homeWallpaper === 'image' && galleryRelPath) {
-      wallpapers.home = { src: galleryRelPath, rendering: 'auto', opacity: studio.homeOpacity };
+    } else if (studio.homeWallpaper === 'image') {
+      if (bannerText) {
+        let homeImgUri: string | null = null;
+        let candSrc: string | null = null;
+        if (galleryRelPath) {
+          const pick = path.basename(galleryRelPath);
+          const thumbPath = path.join(galleryDir, '.thumbs', `${pick}.jpg`);
+          candSrc = fs.existsSync(thumbPath) ? thumbPath : path.join(galleryDir, pick);
+        } else {
+          const curRel = String(wallpapers.home?.src || '');
+          if (curRel && !curRel.includes(`ts-${slug}-home-`)) {
+            const resolved = path.resolve(pluginPath, curRel);
+            if (resolved.startsWith(pluginPath + path.sep) && fs.existsSync(resolved)) {
+              candSrc = resolved;
+            }
+          }
+        }
+        if (candSrc) {
+          const buf = fs.readFileSync(candSrc);
+          if (buf.length < 340 * 1024) {
+            const mime = MIME_BY_EXT[path.extname(candSrc).toLowerCase()] || 'image/jpeg';
+            homeImgUri = `data:${mime};base64,${buf.toString('base64')}`;
+          }
+        }
+        const svg = buildEffectSvg(studio, theme, homeImgUri, true);
+        homeSvgName = writeHashedSvg(assetsDir, `ts-${slug}-home`, svg);
+        wallpapers.home = { src: `assets/${homeSvgName}`, rendering: 'auto', opacity: studio.homeOpacity };
+      } else if (galleryRelPath) {
+        wallpapers.home = { src: galleryRelPath, rendering: 'auto', opacity: studio.homeOpacity };
+      } else if (String(wallpapers.home?.src || '').includes(`ts-${slug}-home-`)) {
+        delete wallpapers.home;
+      }
     } else if (studio.homeWallpaper === 'none') {
       delete wallpapers.home;
     }

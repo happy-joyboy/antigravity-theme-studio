@@ -52,7 +52,7 @@ Practical contract for AI agents and power users working with **Antigravity Them
 | `chatBackdrop` | `'image' \| 'none'` | `'image'` | Embeds backdrop thumbnail into chat SVG when `< 340 KB`. |
 | `homeWallpaper` | `'image' \| 'ascii' \| 'none'` | `'image'` | Home screen wallpaper style. |
 | `homeOpacity` | `number` | `0.88` | Saved home opacity setting. |
-| `homeBannerText` | `string` | `''` | Optional greeting text rendered on ASCII Home SVG. |
+| `homeBannerText` | `string` | `''` | Optional Home Banner text centered at the top of Home SVG wallpapers (both `ascii` and `image` modes). |
 | `backgroundMode` | `'default' \| 'gallery'` | `'default'` | Use theme's default wallpaper or cycle `assets/gallery/`. |
 | `galleryIndex` | `number` | `0` | Active index in sorted `assets/gallery/` list. |
 | `roundRobin` | `boolean` | `false` | Advances `galleryIndex` on `SessionStart` via `rotate.cjs`. |

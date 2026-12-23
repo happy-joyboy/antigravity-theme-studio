@@ -140,7 +140,7 @@
       .mock-home.active { display: flex; }
       .mock-home-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 18%, rgba(0,0,0,0.4) 55%, transparent 90%); mask-image: linear-gradient(to bottom, #000 0%, #000 18%, rgba(0,0,0,0.4) 55%, transparent 90%); pointer-events: none; }
       .mock-home-pill { position: relative; z-index: 5; padding: 6px 14px; border-radius: 999px; backdrop-filter: blur(8px); background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.18); font-size: 13px; font-weight: 600; margin-bottom: 12px; }
-      .mock-home-banner { position: absolute; top: 18px; left: 18px; z-index: 5; font-family: var(--mono); font-size: 12px; letter-spacing: 2px; }
+      .mock-home-banner { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 5; font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 2px; padding: 4px 12px; border-radius: 999px; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.2); white-space: nowrap; }
       .mock-home-comp { position: relative; z-index: 5; width: 72%; max-width: 340px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(128,128,128,0.28); display: flex; justify-content: space-between; align-items: center; }
 
       /* Inspector */
@@ -319,7 +319,7 @@
             <div class="row"><span>CRT Scanlines</span><button class="toggle" id="scanBtn">OFF</button></div>
             <div class="row"><span>Chat Backdrop</span><div class="seg" id="chatBgSeg"><button data-val="image">Image</button><button data-val="none">Solid</button></div></div>
             <div class="row"><span>Home Screen</span><div class="seg" id="homeWpSeg"><button data-val="image">Image</button><button data-val="ascii">ASCII</button><button data-val="none">None</button></div></div>
-            <div class="row"><span>ASCII Greeting</span><input id="bannerInput" type="text" maxlength="64" placeholder="e.g. Yo, Ghost" style="width:130px;" /></div>
+            <div class="row"><span title="Draws a top banner on the Home wallpaper (Antigravity's built-in Hello pill cannot be replaced)">Home Banner</span><input id="bannerInput" type="text" maxlength="64" placeholder="e.g. Yo, Ghost" style="width:130px;" /></div>
           </div>
           <div class="card">
             <div class="row" style="padding-top:0;">

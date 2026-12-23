@@ -187,8 +187,8 @@ async function renderStage() {
   $('mockHomeComp').style.background = card;
   $('homeSend').style.background = pri; $('homeSend').style.color = pfg;
   const hb = $('homeBannerPrev');
-  hb.style.display = st.homeWallpaper === 'ascii' && st.homeBannerText ? 'block' : 'none';
-  hb.textContent = st.homeBannerText || ''; hb.style.color = link;
+  hb.style.display = st.homeWallpaper !== 'none' && (st.homeBannerText || '').trim() ? 'block' : 'none';
+  hb.textContent = (st.homeBannerText || '').trim(); hb.style.color = link;
 
   renderFx($('chatFx'), st.effectOverlay || 'none', st.rainSpeed || 'medium', st.rainDensity || 'medium', Number(st.rainOpacity ?? 0.45), link, pri);
   renderFx($('homeFx'), st.homeWallpaper === 'ascii' ? (st.effectOverlay || 'none') : 'none', st.rainSpeed || 'medium', st.rainDensity || 'medium', Math.min(0.9, Number(st.rainOpacity ?? 0.45) + 0.15), link, pri);
@@ -385,7 +385,7 @@ $('fxOpacity').addEventListener('input', (e) => { const v = Number((e.target as 
 $('scanBtn').addEventListener('click', () => { draftStudio.crtScanlines = !draftStudio.crtScanlines; renderInspector(); renderStage(); });
 $('rrBtn').addEventListener('click', () => { draftStudio.roundRobin = !draftStudio.roundRobin; renderInspector(); });
 $('mascotBtn').addEventListener('click', () => { draftStudio.mascotEnabled = !draftStudio.mascotEnabled; renderInspector(); renderStage(); });
-$('bannerInput').addEventListener('input', (e) => { draftStudio.homeBannerText = (e.target as HTMLInputElement).value; if (draftStudio.homeBannerText.trim()) draftStudio.homeWallpaper = 'ascii'; renderStage(); });
+$('bannerInput').addEventListener('input', (e) => { draftStudio.homeBannerText = (e.target as HTMLInputElement).value; renderStage(); });
 $('mascotX').addEventListener('input', (e) => { draftStudio.mascotOffsetX = Number((e.target as HTMLInputElement).value); $('mascotXVal').textContent = `${draftStudio.mascotOffsetX}px`; renderStage(); });
 $('mascotY').addEventListener('input', (e) => { draftStudio.mascotOffsetY = Number((e.target as HTMLInputElement).value); $('mascotYVal').textContent = `${draftStudio.mascotOffsetY}px`; renderStage(); });
 $('mascotScale').addEventListener('input', (e) => { draftStudio.mascotScale = Number((e.target as HTMLInputElement).value) / 100; $('mascotScaleVal').textContent = `${draftStudio.mascotScale.toFixed(1)}x`; renderStage(); });
