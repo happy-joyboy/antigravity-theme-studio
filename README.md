@@ -6,6 +6,18 @@ A lightweight, cross-platform (**Windows / macOS / Linux**) MCP App plugin for b
 
 ---
 
+## Example Output
+
+Themes created and exported with Theme Studio (full collection of packs & standalone themes: **[happy-joyboy/antigravity-themes](https://github.com/happy-joyboy/antigravity-themes)**):
+
+### Rain98 · Midnight Shibuya
+![Rain98 · Midnight Shibuya](./docs/previews/rain98-midnight-shibuya.jpg)
+
+### Mob ???% · Psychic Violet
+![Mob ???% · Psychic Violet](./docs/previews/mob-psychic-violet.jpg)
+
+---
+
 ## What It Can & Cannot Do
 
 | Capability | Status | Notes |
