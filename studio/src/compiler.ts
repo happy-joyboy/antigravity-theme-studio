@@ -327,7 +327,75 @@ function studioFilePath(pluginPath: string, themeId?: string): string {
   return path.join(pluginPath, '.studio.json');
 }
 
-export function loadStudioSettings(pluginPath: string, themeId?: string): StudioSettings {
+export function inferStudioFromTheme(pluginPath: string, theme: any): StudioSettings {
+  const out: StudioSettings = { ...DEFAULT_STUDIO };
+  if (!theme || typeof theme !== 'object') return out;
+  const wp = theme.wallpapers || {};
+
+  // Home wallpaper
+  if (!wp.home?.src) {
+    out.homeWallpaper = 'none';
+  } else {
+    const homeRel = String(wp.home.src);
+    if (typeof wp.home.opacity === 'number' && wp.home.opacity > 0 && wp.home.opacity <= 1) {
+      out.homeOpacity = wp.home.opacity;
+    }
+    if (homeRel.startsWith('assets/gallery/')) {
+      const files = listDirFiles(path.join(pluginPath, 'assets', 'gallery'), IMG_EXTS);
+      const idx = files.indexOf(path.basename(homeRel));
+      if (idx >= 0) {
+        out.backgroundMode = 'gallery';
+        out.galleryIndex = idx;
+      }
+    }
+    if (homeRel.toLowerCase().endsWith('.svg')) {
+      const cand = path.resolve(pluginPath, homeRel);
+      if (cand.startsWith(pluginPath + path.sep) && fs.existsSync(cand)) {
+        try {
+          const svg = fs.readFileSync(cand, 'utf-8');
+          out.homeWallpaper = (svg.includes('<text') || svg.includes('@keyframes')) ? 'ascii' : 'image';
+        } catch {
+          out.homeWallpaper = 'image';
+        }
+      }
+    } else {
+      out.homeWallpaper = 'image';
+    }
+  }
+
+  // Chat backdrop + overlay inference from existing SVG
+  if (!wp.chat?.src) {
+    out.chatBackdrop = 'none';
+  } else {
+    out.chatBackdrop = 'image';
+    const chatRel = String(wp.chat.src);
+    if (chatRel.toLowerCase().endsWith('.svg')) {
+      const cand = path.resolve(pluginPath, chatRel);
+      if (cand.startsWith(pluginPath + path.sep) && fs.existsSync(cand)) {
+        try {
+          const svg = fs.readFileSync(cand, 'utf-8');
+          out.crtScanlines = svg.includes('id="scan"') || svg.includes('id="crtScan"');
+          if (svg.includes('-800px,800px') || svg.includes('-800px, 800px') || svg.includes('rain45') || svg.includes('rainTile')) {
+            out.effectOverlay = 'rain45';
+          } else if (svg.includes('-200px,800px') || svg.includes('-200px, 800px')) {
+            out.effectOverlay = 'snow';
+          } else if (svg.includes('200px,-800px') || svg.includes('200px, -800px')) {
+            out.effectOverlay = 'dust';
+          }
+          if (svg.includes('10.50s') || svg.includes('10.5s')) out.rainSpeed = 'slow';
+          else if (svg.includes('3.60s') || svg.includes('3.6s')) out.rainSpeed = 'fast';
+        } catch {}
+      }
+    }
+  }
+
+  if (wp.chatColumn?.src) {
+    out.mascotEnabled = true;
+  }
+  return out;
+}
+
+export function loadStudioSettings(pluginPath: string, themeId?: string, themeData?: any): StudioSettings {
   if (themeId) {
     const perVariant = studioFilePath(pluginPath, themeId);
     if (fs.existsSync(perVariant)) {
@@ -338,13 +406,20 @@ export function loadStudioSettings(pluginPath: string, themeId?: string): Studio
       }
     }
   }
-  const sp = path.join(pluginPath, '.studio.json');
-  if (!fs.existsSync(sp)) return { ...DEFAULT_STUDIO };
-  try {
-    return { ...DEFAULT_STUDIO, ...JSON.parse(fs.readFileSync(sp, 'utf-8')) };
-  } catch {
-    return { ...DEFAULT_STUDIO };
+  const td = themeData || (themeId ? findThemeFile(pluginPath, themeId)?.data : null);
+  if (td?.wallpapers && Object.keys(td.wallpapers).length > 0) {
+    return inferStudioFromTheme(pluginPath, td);
   }
+  const sp = path.join(pluginPath, '.studio.json');
+  if (fs.existsSync(sp)) {
+    try {
+      return { ...DEFAULT_STUDIO, ...JSON.parse(fs.readFileSync(sp, 'utf-8')) };
+    } catch {
+      return { ...DEFAULT_STUDIO };
+    }
+  }
+  if (td) return inferStudioFromTheme(pluginPath, td);
+  return { ...DEFAULT_STUDIO };
 }
 
 export function saveStudioSettings(pluginPath: string, settings: StudioSettings, themeId?: string): void {
@@ -455,7 +530,7 @@ export function readThemeState(pluginDir: string, themeId: string) {
   const found = findThemeFile(pPath, themeId);
   if (!found) return null;
   const resolvedId = String(found.data.id || path.basename(found.file, '.json'));
-  const studio = loadStudioSettings(pPath, resolvedId);
+  const studio = loadStudioSettings(pPath, resolvedId, found.data);
   const gallery = listDirFiles(path.join(pPath, 'assets', 'gallery'), IMG_EXTS);
   const mascots = listDirFiles(path.join(pPath, 'assets', 'mascots'), MASCOT_EXTS);
   const audioDir = path.join(pPath, 'assets', 'audio');
@@ -606,7 +681,7 @@ export function compileTheme(pluginPath: string, themeId: string): { ok: boolean
     const warnings: string[] = [];
     const found = findThemeFile(pluginPath, themeId);
     if (!found) return { ok: false, error: `Theme not found: ${themeId}` };
-    const studio = loadStudioSettings(pluginPath, themeId);
+    const studio = loadStudioSettings(pluginPath, themeId, found.data);
     const assetsDir = path.join(pluginPath, 'assets');
     fs.mkdirSync(assetsDir, { recursive: true });
     const slug = safeSegment(themeId);
@@ -630,6 +705,23 @@ export function compileTheme(pluginPath: string, themeId: string): { ok: boolean
           backdropUri = `data:${mime};base64,${buf.toString('base64')}`;
         } else {
           warnings.push(`"${pick}" is ${Math.round(buf.length / 1024)} KB (>= 340 KB) with no thumbnail; skipped embedding into Chat SVG. Provide thumbBase64 when uploading headless.`);
+        }
+      }
+    } else if (studio.backgroundMode === 'default' && studio.chatBackdrop === 'image') {
+      // Preserve an existing external theme's raster backdrop when layering FX on top
+      const candidates = [wallpapers.chat?.src, wallpapers.home?.src].filter(
+        (rel): rel is string => typeof rel === 'string' && rel.length > 0 && !rel.includes(`ts-${slug}-`),
+      );
+      for (const rel of candidates) {
+        const resolved = path.resolve(pluginPath, rel);
+        if (!resolved.startsWith(pluginPath + path.sep) || !fs.existsSync(resolved)) continue;
+        const ext = path.extname(resolved).toLowerCase();
+        if (!IMG_EXTS.has(ext)) continue;
+        const buf = fs.readFileSync(resolved);
+        if (buf.length < 340 * 1024) {
+          const mime = MIME_BY_EXT[ext] || 'image/jpeg';
+          backdropUri = `data:${mime};base64,${buf.toString('base64')}`;
+          break;
         }
       }
     }
@@ -736,10 +828,14 @@ export function createTheme(opts: {
   if (!slug || slug === 'theme-studio') return { ok: false, error: 'Invalid theme name.' };
 
   let base = STARTER_TEMPLATES[opts.starter] || STARTER_TEMPLATES.midnight;
+  let sourcePluginPath: string | null = null;
+  let clonedWallpapers: Record<string, any> | null = null;
+  let clonedStudio: StudioSettings | null = null;
   if (opts.starter === 'current' && opts.sourcePlugin && opts.sourceThemeId) {
     const sp = safePluginPath(opts.sourcePlugin);
     const found = sp ? findThemeFile(sp, opts.sourceThemeId) : null;
-    if (found) {
+    if (sp && found) {
+      sourcePluginPath = sp;
       base = {
         label: 'Copy',
         desc: 'Copied theme',
@@ -747,6 +843,10 @@ export function createTheme(opts: {
         seeds: { ...(found.data.seeds || {}) },
         syntax: { ...(found.data.syntax || {}) },
       };
+      if (found.data.wallpapers && typeof found.data.wallpapers === 'object') {
+        clonedWallpapers = JSON.parse(JSON.stringify(found.data.wallpapers));
+      }
+      clonedStudio = loadStudioSettings(sp, opts.sourceThemeId, found.data);
     }
   }
 
@@ -767,6 +867,28 @@ export function createTheme(opts: {
     if (fs.existsSync(pluginPath)) return { ok: false, error: `Theme plugin "${pluginDir}" already exists.` };
     fs.mkdirSync(path.join(pluginPath, 'assets'), { recursive: true });
     fs.mkdirSync(path.join(pluginPath, 'themes'), { recursive: true });
+    if (sourcePluginPath) {
+      // Copy gallery, mascots, audio, and any referenced wallpaper files so the clone is self-contained
+      for (const sub of ['gallery', 'mascots', 'audio']) {
+        const srcSub = path.join(sourcePluginPath, 'assets', sub);
+        if (fs.existsSync(srcSub) && fs.statSync(srcSub).isDirectory()) {
+          fs.cpSync(srcSub, path.join(pluginPath, 'assets', sub), { recursive: true });
+        }
+      }
+      if (clonedWallpapers) {
+        for (const entry of Object.values(clonedWallpapers)) {
+          const rel = typeof entry?.src === 'string' ? entry.src : '';
+          if (!rel) continue;
+          const srcFile = path.resolve(sourcePluginPath, rel);
+          if (!srcFile.startsWith(sourcePluginPath + path.sep) || !fs.existsSync(srcFile)) continue;
+          if (path.basename(srcFile) === 'logo.svg') continue;
+          const dstFile = path.resolve(pluginPath, rel);
+          if (!dstFile.startsWith(pluginPath + path.sep)) continue;
+          fs.mkdirSync(path.dirname(dstFile), { recursive: true });
+          if (!fs.existsSync(dstFile)) fs.copyFileSync(srcFile, dstFile);
+        }
+      }
+    }
     atomicWrite(path.join(pluginPath, 'assets', 'logo.svg'), buildLogoSvg(trimmed, finalSeeds.background || '#0b1020', finalSeeds.primary || '#60a5fa'));
     atomicWrite(path.join(pluginPath, 'plugin.json'), JSON.stringify({
       name: pluginDir,
@@ -782,13 +904,18 @@ export function createTheme(opts: {
   if (fs.existsSync(savedPath)) return { ok: false, error: `Theme "${slug}" already exists in ${pluginDir}.` };
 
   const themeId = opts.modeType === 'pack' ? `${pluginDir}-${slug}` : slug;
-  atomicWrite(savedPath, JSON.stringify({
+  const themePayload: Record<string, any> = {
     id: themeId,
     label: trimmed,
     mode: finalMode,
     seeds: finalSeeds,
     syntax: finalSyntax,
-  }, null, 2) + '\n');
+  };
+  if (clonedWallpapers) themePayload.wallpapers = clonedWallpapers;
+  atomicWrite(savedPath, JSON.stringify(themePayload, null, 2) + '\n');
+  if (clonedStudio) {
+    saveStudioSettings(pluginPath, clonedStudio, themeId);
+  }
 
   return { ok: true, pluginDir, themeId, savedPath };
 }

@@ -107,8 +107,8 @@ function renderStarters() {
   const grid = $('starterGrid');
   grid.innerHTML = '';
   const allStarters = [
+    ...(active ? [{ id: 'current', label: 'Copy Current', desc: `Build on ${active.theme.label}`, mode: draftMode, swatch: [draftSeeds.background || '#0b1020', draftSeeds.primary || '#60a5fa', draftSeeds.foreground || '#e2e8f0'] }] : []),
     ...starters,
-    ...(active ? [{ id: 'current', label: 'Copy Current', desc: `Based on ${active.theme.label}`, mode: draftMode, swatch: [draftSeeds.background || '#0b1020', draftSeeds.primary || '#60a5fa', draftSeeds.foreground || '#e2e8f0'] }] : []),
   ];
   for (const st of allStarters) {
     const c = document.createElement('button');
@@ -120,12 +120,12 @@ function renderStarters() {
   }
 }
 
-async function getAssetUrl(kind: 'background' | 'mascot' | 'theme-home', key: string): Promise<string | null> {
+async function getAssetUrl(kind: 'background' | 'mascot' | 'theme-home' | 'theme-chat', key: string): Promise<string | null> {
   if (!active) return null;
   const ck = `${active.pluginDir}:${kind}:${key}`;
   if (imgCache.has(ck)) return imgCache.get(ck)!;
   const args: any = { pluginDir: active.pluginDir, kind };
-  if (kind === 'theme-home') args.themeId = key;
+  if (kind === 'theme-home' || kind === 'theme-chat') args.themeId = key;
   else args.name = key;
   try {
     const res: any = await app.callServerTool({ name: 'ts_get_asset', arguments: args });
@@ -193,19 +193,23 @@ async function renderStage() {
   renderFx($('chatFx'), st.effectOverlay || 'none', st.rainSpeed || 'medium', st.rainDensity || 'medium', Number(st.rainOpacity ?? 0.45), link, pri);
   renderFx($('homeFx'), st.homeWallpaper === 'ascii' ? (st.effectOverlay || 'none') : 'none', st.rainSpeed || 'medium', st.rainDensity || 'medium', Math.min(0.9, Number(st.rainOpacity ?? 0.45) + 0.15), link, pri);
 
-  let bgUrl: string | null = null;
+  let chatBgUrl: string | null = null;
+  let homeBgUrl: string | null = null;
   if (st.backgroundMode === 'gallery' && active.gallery.length) {
     const idx = ((st.galleryIndex || 0) % active.gallery.length + active.gallery.length) % active.gallery.length;
-    bgUrl = await getAssetUrl('background', active.gallery[idx]);
+    const gUrl = await getAssetUrl('background', active.gallery[idx]);
+    chatBgUrl = gUrl;
+    homeBgUrl = gUrl;
   } else {
-    bgUrl = await getAssetUrl('theme-home', active.themeId);
+    homeBgUrl = await getAssetUrl('theme-home', active.themeId);
+    chatBgUrl = (await getAssetUrl('theme-chat', active.themeId)) || homeBgUrl;
   }
   const cImg = $('chatBgImg') as HTMLImageElement;
-  cImg.style.display = st.chatBackdrop !== 'none' && bgUrl ? 'block' : 'none';
-  if (bgUrl) cImg.src = bgUrl;
+  cImg.style.display = st.chatBackdrop !== 'none' && chatBgUrl ? 'block' : 'none';
+  if (chatBgUrl) cImg.src = chatBgUrl;
   const hImg = $('homeBgImg') as HTMLImageElement;
-  hImg.style.display = st.homeWallpaper === 'image' && bgUrl ? 'block' : 'none';
-  if (bgUrl) hImg.src = bgUrl;
+  hImg.style.display = st.homeWallpaper === 'image' && homeBgUrl ? 'block' : 'none';
+  if (homeBgUrl) hImg.src = homeBgUrl;
 
   const mEl = $('stageMascot') as HTMLImageElement;
   if (st.mascotEnabled && active.mascots.length) {
@@ -351,7 +355,13 @@ $('previewToggleBtn').addEventListener('click', () => {
   $('previewToggleBtn').textContent = open ? 'Hide' : 'Preview';
   if (open) renderStage();
 });
-$('newThemeBtn').addEventListener('click', () => { $('newDrawer').classList.toggle('open'); renderStarters(); updatePathPreview(); });
+$('newThemeBtn').addEventListener('click', () => {
+  const opening = !$('newDrawer').classList.contains('open');
+  if (opening && active) newStarter = 'current';
+  $('newDrawer').classList.toggle('open');
+  renderStarters();
+  updatePathPreview();
+});
 $('createCancelBtn').addEventListener('click', () => $('newDrawer').classList.remove('open'));
 $('newName').addEventListener('input', updatePathPreview);
 $('newModeType').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {

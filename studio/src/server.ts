@@ -400,7 +400,7 @@ server.registerTool(
     title: 'Read asset as data URI',
     inputSchema: {
       pluginDir: z.string(),
-      kind: z.enum(['background', 'mascot', 'audio', 'theme-home']),
+      kind: z.enum(['background', 'mascot', 'audio', 'theme-home', 'theme-chat']),
       name: z.string().optional(),
       themeId: z.string().optional(),
     },
@@ -410,9 +410,9 @@ server.registerTool(
     const pPath = safePluginPath(pluginDir);
     if (!pPath) return { isError: true, content: [{ type: 'text', text: 'Plugin not found.' }] };
     let target: string | null = null;
-    if (kind === 'theme-home' && themeId) {
+    if ((kind === 'theme-home' || kind === 'theme-chat') && themeId) {
       const found = findThemeFile(pPath, themeId);
-      const rel = found?.data?.wallpapers?.home?.src;
+      const rel = kind === 'theme-chat' ? found?.data?.wallpapers?.chat?.src : found?.data?.wallpapers?.home?.src;
       if (rel) {
         const cand = path.resolve(pPath, rel);
         if (cand.startsWith(pPath + path.sep) && fs.existsSync(cand)) target = cand;
