@@ -20,12 +20,14 @@ import {
   findThemeFile,
   getPluginsDir,
   listAllThemes,
+  loadLastActive,
   loadStudioSettings,
   pushSnapshot,
   readThemeState,
   rollbackSnapshot,
   safePluginPath,
   safeSegment,
+  saveLastActive,
   saveStudioSettings,
 } from './compiler';
 
@@ -71,7 +73,9 @@ server.registerTool(
   },
   async () => {
     const themes = listAllThemes();
-    const active = themes[0] ? readThemeState(themes[0].pluginDir, themes[0].themeId) : null;
+    const last = loadLastActive();
+    const remembered = last ? readThemeState(last.pluginDir, last.themeId) : null;
+    const active = remembered || (themes[0] ? readThemeState(themes[0].pluginDir, themes[0].themeId) : null);
     const starters = Object.entries(STARTER_TEMPLATES).map(([id, t]) => ({
       id, label: t.label, desc: t.desc, mode: t.mode,
       swatch: [t.seeds.background, t.seeds.primary, t.seeds.foreground],
@@ -93,6 +97,7 @@ server.registerTool(
   async ({ pluginDir, themeId }) => {
     const active = readThemeState(pluginDir, themeId);
     if (!active) return { isError: true, content: [{ type: 'text', text: 'Theme not found.' }] };
+    saveLastActive(pluginDir, themeId);
     return {
       content: [{ type: 'text', text: `Loaded ${active.theme.label || themeId}` }],
       structuredContent: { pluginsDir: getPluginsDir(), themes: listAllThemes(), active },
@@ -122,6 +127,7 @@ server.registerTool(
     if (!created.ok || !created.pluginDir || !created.themeId) {
       return { isError: true, content: [{ type: 'text', text: created.error || 'Create failed.' }] };
     }
+    saveLastActive(created.pluginDir, created.themeId);
     return {
       content: [{ type: 'text', text: `Created "${args.name}" at ${created.savedPath}` }],
       structuredContent: {
@@ -167,6 +173,7 @@ server.registerTool(
     }
     const comp = compileTheme(pPath, themeId);
     if (!comp.ok) return { isError: true, content: [{ type: 'text', text: comp.error || 'Compile failed.' }] };
+    saveLastActive(pluginDir, themeId);
     const note = comp.warnings?.length ? `Saved & compiled with warning: ${comp.warnings.join(' ')}` : 'Saved & compiled.';
     return {
       content: [{ type: 'text', text: note }],
@@ -214,6 +221,7 @@ server.registerTool(
     if (!created.ok || !created.pluginDir || !created.themeId) {
       return { isError: true, content: [{ type: 'text', text: created.error || 'Save As New failed.' }] };
     }
+    saveLastActive(created.pluginDir, created.themeId);
     return {
       content: [{ type: 'text', text: `Saved new theme at ${created.savedPath}` }],
       structuredContent: {
@@ -240,6 +248,7 @@ server.registerTool(
     if (!rb.ok) return { isError: true, content: [{ type: 'text', text: rb.error || 'Rollback failed.' }] };
     const comp = compileTheme(pPath, themeId);
     if (!comp.ok) return { isError: true, content: [{ type: 'text', text: comp.error || 'Compile failed.' }] };
+    saveLastActive(pluginDir, themeId);
     return {
       content: [{ type: 'text', text: `Rolled back (${rb.note}).` }],
       structuredContent: {
@@ -325,6 +334,7 @@ server.registerTool(
       warnings = comp.warnings || [];
     }
 
+    saveLastActive(pluginDir, themeId);
     return {
       content: [{ type: 'text', text: warnings.length ? `Uploaded ${safe} with warning: ${warnings.join(' ')}` : `Uploaded ${safe}.` }],
       structuredContent: {

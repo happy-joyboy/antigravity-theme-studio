@@ -351,6 +351,30 @@ export function saveStudioSettings(pluginPath: string, settings: StudioSettings,
   atomicWrite(studioFilePath(pluginPath, themeId), JSON.stringify(settings, null, 2) + '\n');
 }
 
+function lastActiveStatePath(): string {
+  return path.join(getPluginsDir(), 'theme-studio', '.state.json');
+}
+
+export function loadLastActive(): { pluginDir: string; themeId: string } | null {
+  try {
+    const sp = lastActiveStatePath();
+    if (!fs.existsSync(sp)) return null;
+    const parsed = JSON.parse(fs.readFileSync(sp, 'utf-8'));
+    if (parsed && typeof parsed.pluginDir === 'string' && typeof parsed.themeId === 'string') {
+      return { pluginDir: parsed.pluginDir, themeId: parsed.themeId };
+    }
+  } catch {}
+  return null;
+}
+
+export function saveLastActive(pluginDir: string, themeId: string): void {
+  try {
+    const sp = lastActiveStatePath();
+    if (!fs.existsSync(path.dirname(sp))) return;
+    atomicWrite(sp, JSON.stringify({ pluginDir, themeId }, null, 2) + '\n');
+  } catch {}
+}
+
 const HISTORY_LIMIT = 10;
 type HistoryEntry = {
   ts: string;

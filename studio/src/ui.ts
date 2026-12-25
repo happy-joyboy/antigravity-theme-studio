@@ -322,6 +322,12 @@ function renderInspector() {
 
 function render() {
   $('pluginsDirLabel').textContent = pluginsDir;
+  if (active) {
+    const s = active.theme.seeds || {};
+    $('activeDots').innerHTML = `<i style="background:${s.background || '#0b1020'}"></i><i style="background:${s.primary || '#60a5fa'}"></i><i style="background:${s.foreground || '#e2e8f0'}"></i>`;
+    $('activeLabel').textContent = active.theme.label || active.themeId;
+    $('activeMode').textContent = String(active.theme.mode || 'dark');
+  }
   renderLibrary($('libraryList'));
   renderLibrary($('pickerPop'));
   renderInspector();
@@ -337,6 +343,14 @@ document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () 
   $(`tab-${t.getAttribute('data-tab')}`).classList.add('active');
 }));
 $('pickerBtn').addEventListener('click', () => $('pickerPop').classList.toggle('open'));
+$('previewToggleBtn').addEventListener('click', () => {
+  const sc = document.querySelector('.stage-col');
+  if (!sc) return;
+  const open = sc.classList.toggle('show-mobile');
+  $('previewToggleBtn').classList.toggle('primary', open);
+  $('previewToggleBtn').textContent = open ? 'Hide' : 'Preview';
+  if (open) renderStage();
+});
 $('newThemeBtn').addEventListener('click', () => { $('newDrawer').classList.toggle('open'); renderStarters(); updatePathPreview(); });
 $('createCancelBtn').addEventListener('click', () => $('newDrawer').classList.remove('open'));
 $('newName').addEventListener('input', updatePathPreview);
