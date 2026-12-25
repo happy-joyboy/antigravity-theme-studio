@@ -101,11 +101,15 @@ node scripts/install.mjs
 - **Backdrop tab:** Animated overlay (`None`, `Rain`, `Snow`, `Dust`), speed, density, opacity, CRT scanlines, Chat backdrop (`Image` / `Solid`), Home screen (`Image` / `ASCII` / `None`), **Home Banner (Experimental)** — optional wallpaper label (leave empty to hide; Antigravity does not allow replacing its built-in `"Hello"` pill), gallery uploader, source toggle (`Default` / `Gallery`), and `Round-Robin New Chat`.
 - **Mascot tab:** PNG/WebP uploader, enable toggle, edge (`Left` / `Right`), horizontal (`X`), height (`Y`), and `Scale` sliders.
 - **Audio tab:** Built-in Rain Synth volume/play toggle plus uploaded audio tracks.
+- **Two entrypoints:**
+  - **Theme Quick Panel (Side Panel):** compact customizer for the currently running theme (auto-matched from Antigravity's `hostContext` background color + mode, `AUTO ON` by default with `450ms` debounce).
+  - **Theme Studio (Full Window):** full 3-column studio with library, live stage, `+ New`, packs, and `Export`.
 - **Action bar:**
+  - `AUTO ON / OFF` — optional `450ms` debounced auto-save/compile so you don't have to keep clicking `Save`.
   - `Reset` — discards unsaved UI edits and reloads the last saved state.
-  - `Rollback (N)` — restores the previous JSON snapshot from `.history.json` and recompiles.
-  - `Save As New` — clones current edits into a new standalone theme or pack variant.
-  - `Save` — snapshots current state, writes JSON + `.studio.json`, and compiles fresh SVGs.
+  - `Rollback (N)` — restores the previous JSON snapshot from `.history.json` (including removing newly created `.studio.<slug>.json` files and preserving external theme SVGs). *Note: Rollback is JSON-only—it does not undo binary asset uploads/deletes.*
+  - `Save As New` — clones current edits (colors, syntax, studio settings, wallpapers, gallery, mascots, audio) into a new standalone theme or pack variant.
+  - `Save` — snapshots current state, writes JSON + `.studio.<slug>.json`, and compiles fresh SVGs.
 
 ---
 

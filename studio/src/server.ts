@@ -55,36 +55,55 @@ server.registerResource(
   }),
 );
 
+function buildOpenResult(viewMode: 'studio' | 'quick') {
+  const themes = listAllThemes();
+  const last = loadLastActive();
+  const remembered = last ? readThemeState(last.pluginDir, last.themeId) : null;
+  const active = remembered || (themes[0] ? readThemeState(themes[0].pluginDir, themes[0].themeId) : null);
+  const starters = Object.entries(STARTER_TEMPLATES).map(([id, t]) => ({
+    id, label: t.label, desc: t.desc, mode: t.mode,
+    swatch: [t.seeds.background, t.seeds.primary, t.seeds.foreground],
+  }));
+  return {
+    content: [{ type: 'text', text: `Theme ${viewMode === 'quick' ? 'Quick Panel' : 'Studio'} ready. Found ${themes.length} installed theme(s).` }],
+    structuredContent: { pluginsDir: getPluginsDir(), themes, active, starters, viewMode },
+  };
+}
+
 server.registerTool(
   'open_theme_studio',
   {
     title: 'Theme Studio',
-    description: 'Open Theme Studio to browse, live-preview, edit, and create Antigravity themes.',
+    description: 'Open the full Theme Studio window to browse, live-preview, edit, create, and export Antigravity themes.',
     inputSchema: {},
     _meta: {
       ui: { resourceUri: APP_URI },
       'com.google.antigravity/ui': {
         entrypoints: [
-          { type: 'aux_pane', title: 'Theme Studio', hideFloatingComposer: true },
           { type: 'global', title: 'Theme Studio' },
         ],
       },
     },
   },
-  async () => {
-    const themes = listAllThemes();
-    const last = loadLastActive();
-    const remembered = last ? readThemeState(last.pluginDir, last.themeId) : null;
-    const active = remembered || (themes[0] ? readThemeState(themes[0].pluginDir, themes[0].themeId) : null);
-    const starters = Object.entries(STARTER_TEMPLATES).map(([id, t]) => ({
-      id, label: t.label, desc: t.desc, mode: t.mode,
-      swatch: [t.seeds.background, t.seeds.primary, t.seeds.foreground],
-    }));
-    return {
-      content: [{ type: 'text', text: `Theme Studio ready. Found ${themes.length} installed theme(s).` }],
-      structuredContent: { pluginsDir: getPluginsDir(), themes, active, starters },
-    };
+  async () => buildOpenResult('studio'),
+);
+
+server.registerTool(
+  'open_theme_quick_panel',
+  {
+    title: 'Theme Quick Panel',
+    description: 'Open the compact Side Panel quick customizer for the currently running Antigravity theme.',
+    inputSchema: {},
+    _meta: {
+      ui: { resourceUri: APP_URI },
+      'com.google.antigravity/ui': {
+        entrypoints: [
+          { type: 'aux_pane', title: 'Theme Quick Panel', hideFloatingComposer: true },
+        ],
+      },
+    },
   },
+  async () => buildOpenResult('quick'),
 );
 
 server.registerTool(
@@ -246,8 +265,19 @@ server.registerTool(
     if (!pPath) return { isError: true, content: [{ type: 'text', text: 'Plugin not found.' }] };
     const rb = rollbackSnapshot(pPath);
     if (!rb.ok) return { isError: true, content: [{ type: 'text', text: rb.error || 'Rollback failed.' }] };
-    const comp = compileTheme(pPath, themeId);
-    if (!comp.ok) return { isError: true, content: [{ type: 'text', text: comp.error || 'Compile failed.' }] };
+    // Only recompile if a wallpaper referenced by the restored JSON is missing on disk;
+    // otherwise preserve the exact restored theme JSON (e.g. external Rain98 SVGs).
+    const restored = findThemeFile(pPath, themeId);
+    const wpEntries = Object.values((restored?.data?.wallpapers || {}) as Record<string, any>);
+    const needsCompile = !restored || wpEntries.some((w) => {
+      if (!w || typeof w.src !== 'string') return false;
+      const abs = path.resolve(pPath, w.src);
+      return !abs.startsWith(pPath + path.sep) || !fs.existsSync(abs);
+    });
+    if (needsCompile) {
+      const comp = compileTheme(pPath, themeId);
+      if (!comp.ok) return { isError: true, content: [{ type: 'text', text: comp.error || 'Compile failed.' }] };
+    }
     saveLastActive(pluginDir, themeId);
     return {
       content: [{ type: 'text', text: `Rolled back (${rb.note}).` }],

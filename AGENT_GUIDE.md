@@ -90,7 +90,8 @@ Compiled wallpaper references are written under `wallpapers.chat.src`, `wallpape
 
 | Tool / Hook | Visibility | Purpose |
 | --- | --- | --- |
-| `open_theme_studio` | Public (`aux_pane` + `global`) | Opens the Theme Studio UI and returns installed themes + starters. |
+| `open_theme_studio` | Public (`global`) | Opens the full 3-column Theme Studio window (`viewMode: "studio"`). |
+| `open_theme_quick_panel` | Public (`aux_pane`) | Opens the compact Side Panel Quick Customizer (`viewMode: "quick"`, auto-matches running theme via `hostContext`, `AUTO ON` default). |
 | `ts_get_theme` | `model`, `app` | Reads full state, contrast ratios, assets, and history count. |
 | `ts_create_theme` | `model`, `app` | Creates a standalone theme plugin or adds a variant to an existing pack. |
 | `ts_save_theme` | `model`, `app` | Snapshots `.history.json`, saves JSON + `.studio.<slug>.json`, compiles SVGs, returns `warnings`. |

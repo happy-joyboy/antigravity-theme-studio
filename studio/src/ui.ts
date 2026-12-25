@@ -24,6 +24,13 @@ let stageMode: 'chat' | 'home' = 'chat';
 let strongPreview = false;
 let newModeType: 'standalone' | 'pack' = 'standalone';
 let newStarter = 'midnight';
+let viewMode: 'studio' | 'quick' = 'studio';
+let autoApply = false;
+let autoApplyTimer: number | null = null;
+let inFlightSave = false;
+let queuedSave = false;
+let autoMatchDone = false;
+let lastHostBgKey = '';
 
 const imgCache = new Map<string, string>();
 const SEED_FIELDS: Array<[string, string]> = [
@@ -79,6 +86,7 @@ function renderLibrary(container: HTMLElement) {
     btn.className = `theme-item ${isAct ? 'active' : ''}`;
     btn.innerHTML = `<span class="t-dots"><i style="background:${t.swatch[0]}"></i><i style="background:${t.swatch[1]}"></i><i style="background:${t.swatch[2]}"></i></span><span class="t-meta"><div class="t-name">${esc(t.label)}</div><div class="t-sub">${esc(t.mode)} · ${esc(t.pluginDir)}</div></span>`;
     btn.addEventListener('click', async () => {
+      cancelAutoApply();
       $('pickerPop').classList.remove('open');
       setStatus('LOADING...');
       const res: any = await app.callServerTool({ name: 'ts_get_theme', arguments: { pluginDir: t.pluginDir, themeId: t.themeId } });
@@ -256,7 +264,7 @@ function renderInspector() {
     inp.addEventListener('input', () => {
       draftSeeds[key] = inp.value;
       info.querySelector('.t-sub')!.textContent = inp.value;
-      renderContrast(); renderStage();
+      renderContrast(); renderStage(); scheduleAutoApply();
     });
     d.append(inp, info); grid.appendChild(d);
   }
@@ -294,7 +302,7 @@ function renderInspector() {
     getAssetUrl('background', name).then((u) => { if (u) im.src = u; });
     const del = document.createElement('button'); del.className = 'thumb-del'; del.textContent = '×';
     del.addEventListener('click', (e) => { e.stopPropagation(); deleteAsset('background', name); });
-    c.addEventListener('click', () => { draftStudio.backgroundMode = 'gallery'; draftStudio.galleryIndex = i; draftStudio.chatBackdrop = 'image'; renderInspector(); renderStage(); });
+    c.addEventListener('click', () => { draftStudio.backgroundMode = 'gallery'; draftStudio.galleryIndex = i; draftStudio.chatBackdrop = 'image'; renderInspector(); renderStage(); scheduleAutoApply(); });
     c.append(im, del); bgGrid.appendChild(c);
   }
 
@@ -306,7 +314,7 @@ function renderInspector() {
     getAssetUrl('mascot', name).then((u) => { if (u) im.src = u; });
     const del = document.createElement('button'); del.className = 'thumb-del'; del.textContent = '×';
     del.addEventListener('click', (e) => { e.stopPropagation(); deleteAsset('mascot', name); });
-    c.addEventListener('click', () => { draftStudio.mascotEnabled = true; draftStudio.mascotFile = name; renderInspector(); renderStage(); });
+    c.addEventListener('click', () => { draftStudio.mascotEnabled = true; draftStudio.mascotFile = name; renderInspector(); renderStage(); scheduleAutoApply(); });
     c.append(im, del); mGrid.appendChild(c);
   }
 
@@ -395,40 +403,90 @@ $('stageModeSeg').querySelectorAll('button').forEach((b) => b.addEventListener('
   renderStage();
 }));
 $('strongBtn').addEventListener('click', () => { strongPreview = !strongPreview; $('strongBtn').classList.toggle('on', strongPreview); renderStage(); });
-$('modeSeg').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { draftMode = b.getAttribute('data-val') === 'light' ? 'light' : 'dark'; setSeg('modeSeg', draftMode); }));
+function updateAutoApplyBtn() {
+  const btn = $('autoApplyBtn');
+  btn.textContent = autoApply ? 'AUTO ON' : 'AUTO OFF';
+  btn.classList.toggle('on', autoApply);
+}
+function cancelAutoApply() {
+  if (autoApplyTimer !== null) {
+    window.clearTimeout(autoApplyTimer);
+    autoApplyTimer = null;
+  }
+  queuedSave = false;
+}
+function scheduleAutoApply() {
+  if (!autoApply || !active) return;
+  if (autoApplyTimer !== null) window.clearTimeout(autoApplyTimer);
+  setStatus('DIRTY...');
+  autoApplyTimer = window.setTimeout(() => {
+    autoApplyTimer = null;
+    performSave(true);
+  }, 450);
+}
+async function performSave(silent = false) {
+  if (!active) return;
+  if (inFlightSave) { queuedSave = true; return; }
+  inFlightSave = true;
+  setStatus('SAVING...');
+  try {
+    const res: any = await app.callServerTool({
+      name: 'ts_save_theme',
+      arguments: { pluginDir: active.pluginDir, themeId: active.themeId, mode: draftMode, seeds: draftSeeds, syntax: draftSyntax, studio: draftStudio },
+    });
+    if (res?.isError) {
+      setStatus('ERROR');
+      notify(res.content?.[0]?.text || 'Save failed', 'err');
+      return;
+    }
+    themes = res.structuredContent.themes;
+    active = res.structuredContent.active;
+    if (!queuedSave) {
+      loadDraft();
+      render();
+    }
+    setStatus('SAVED');
+    if (!silent) notify('Saved & compiled to Antigravity.', 'ok');
+  } finally {
+    inFlightSave = false;
+    if (queuedSave) {
+      queuedSave = false;
+      performSave(true);
+    }
+  }
+}
+
+$('autoApplyBtn').addEventListener('click', () => {
+  autoApply = !autoApply;
+  try { localStorage.setItem('ts_auto_apply', autoApply ? '1' : '0'); } catch {}
+  updateAutoApplyBtn();
+  if (!autoApply) cancelAutoApply();
+});
+$('modeSeg').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { draftMode = b.getAttribute('data-val') === 'light' ? 'light' : 'dark'; setSeg('modeSeg', draftMode); scheduleAutoApply(); }));
 
 const bindStudioSeg = (id: string, key: string) => $(id).querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-  draftStudio[key] = b.getAttribute('data-val'); setSeg(id, draftStudio[key]); renderStage();
+  draftStudio[key] = b.getAttribute('data-val'); setSeg(id, draftStudio[key]); renderStage(); scheduleAutoApply();
 }));
 bindStudioSeg('effectSeg', 'effectOverlay'); bindStudioSeg('speedSeg', 'rainSpeed');
 bindStudioSeg('densitySeg', 'rainDensity'); bindStudioSeg('chatBgSeg', 'chatBackdrop');
 bindStudioSeg('homeWpSeg', 'homeWallpaper'); bindStudioSeg('bgModeSeg', 'backgroundMode');
 bindStudioSeg('mascotPosSeg', 'mascotPosition');
 
-$('fxOpacity').addEventListener('input', (e) => { const v = Number((e.target as HTMLInputElement).value); $('fxOpacityVal').textContent = `${v}%`; draftStudio.rainOpacity = v / 100; renderStage(); });
-$('scanBtn').addEventListener('click', () => { draftStudio.crtScanlines = !draftStudio.crtScanlines; renderInspector(); renderStage(); });
-$('rrBtn').addEventListener('click', () => { draftStudio.roundRobin = !draftStudio.roundRobin; renderInspector(); });
-$('mascotBtn').addEventListener('click', () => { draftStudio.mascotEnabled = !draftStudio.mascotEnabled; renderInspector(); renderStage(); });
-$('bannerInput').addEventListener('input', (e) => { draftStudio.homeBannerText = (e.target as HTMLInputElement).value; renderStage(); });
-$('mascotX').addEventListener('input', (e) => { draftStudio.mascotOffsetX = Number((e.target as HTMLInputElement).value); $('mascotXVal').textContent = `${draftStudio.mascotOffsetX}px`; renderStage(); });
-$('mascotY').addEventListener('input', (e) => { draftStudio.mascotOffsetY = Number((e.target as HTMLInputElement).value); $('mascotYVal').textContent = `${draftStudio.mascotOffsetY}px`; renderStage(); });
-$('mascotScale').addEventListener('input', (e) => { draftStudio.mascotScale = Number((e.target as HTMLInputElement).value) / 100; $('mascotScaleVal').textContent = `${draftStudio.mascotScale.toFixed(1)}x`; renderStage(); });
+$('fxOpacity').addEventListener('input', (e) => { const v = Number((e.target as HTMLInputElement).value); $('fxOpacityVal').textContent = `${v}%`; draftStudio.rainOpacity = v / 100; renderStage(); scheduleAutoApply(); });
+$('scanBtn').addEventListener('click', () => { draftStudio.crtScanlines = !draftStudio.crtScanlines; renderInspector(); renderStage(); scheduleAutoApply(); });
+$('rrBtn').addEventListener('click', () => { draftStudio.roundRobin = !draftStudio.roundRobin; renderInspector(); scheduleAutoApply(); });
+$('mascotBtn').addEventListener('click', () => { draftStudio.mascotEnabled = !draftStudio.mascotEnabled; renderInspector(); renderStage(); scheduleAutoApply(); });
+$('bannerInput').addEventListener('input', (e) => { draftStudio.homeBannerText = (e.target as HTMLInputElement).value; renderStage(); scheduleAutoApply(); });
+$('mascotX').addEventListener('input', (e) => { draftStudio.mascotOffsetX = Number((e.target as HTMLInputElement).value); $('mascotXVal').textContent = `${draftStudio.mascotOffsetX}px`; renderStage(); scheduleAutoApply(); });
+$('mascotY').addEventListener('input', (e) => { draftStudio.mascotOffsetY = Number((e.target as HTMLInputElement).value); $('mascotYVal').textContent = `${draftStudio.mascotOffsetY}px`; renderStage(); scheduleAutoApply(); });
+$('mascotScale').addEventListener('input', (e) => { draftStudio.mascotScale = Number((e.target as HTMLInputElement).value) / 100; $('mascotScaleVal').textContent = `${draftStudio.mascotScale.toFixed(1)}x`; renderStage(); scheduleAutoApply(); });
 
 // Save / Reset / Rollback / Save As New / Export
-$('resetBtn').addEventListener('click', () => { loadDraft(); renderInspector(); renderStage(); setStatus('RESET'); });
-$('saveBtn').addEventListener('click', async () => {
-  if (!active) return;
-  setStatus('SAVING...');
-  const res: any = await app.callServerTool({
-    name: 'ts_save_theme',
-    arguments: { pluginDir: active.pluginDir, themeId: active.themeId, mode: draftMode, seeds: draftSeeds, syntax: draftSyntax, studio: draftStudio },
-  });
-  if (res?.isError) { setStatus('ERROR'); return notify(res.content?.[0]?.text || 'Save failed', 'err'); }
-  themes = res.structuredContent.themes; active = res.structuredContent.active; loadDraft();
-  setStatus('SAVED'); notify('Saved & compiled to Antigravity.', 'ok'); render();
-});
+$('resetBtn').addEventListener('click', () => { cancelAutoApply(); loadDraft(); renderInspector(); renderStage(); setStatus('RESET'); });
+$('saveBtn').addEventListener('click', () => { cancelAutoApply(); performSave(false); });
 $('rollbackBtn').addEventListener('click', async () => {
   if (!active) return;
+  cancelAutoApply();
   setStatus('ROLLING BACK...');
   const res: any = await app.callServerTool({ name: 'ts_rollback', arguments: { pluginDir: active.pluginDir, themeId: active.themeId } });
   if (res?.isError) { setStatus('ERROR'); return notify(res.content?.[0]?.text || 'Rollback failed', 'err'); }
@@ -536,6 +594,51 @@ $('synthBtn').addEventListener('click', () => {
   synthOn = true; $('synthBtn').textContent = 'STOP'; $('synthBtn').classList.add('on');
 });
 
+function parseCssColorToRgb(val: string): [number, number, number] | null {
+  const s = (val || '').trim();
+  if (!s) return null;
+  if (s.startsWith('#')) return hexToRgb(s);
+  const m = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+  return null;
+}
+
+function findMatchingRunningTheme(ctx: any): ThemeSummary | null {
+  const bgRaw = ctx?.styles?.variables?.['--color-background-primary'];
+  const bgRgb = parseCssColorToRgb(String(bgRaw || ''));
+  if (!bgRgb || !themes.length) return null;
+  const hostMode = ctx?.theme === 'light' ? 'light' : ctx?.theme === 'dark' ? 'dark' : null;
+  let best: { theme: ThemeSummary; dist: number } | null = null;
+  for (const t of themes) {
+    if (hostMode && t.mode !== hostMode) continue;
+    const tRgb = parseCssColorToRgb(t.swatch[0] || '');
+    if (!tRgb) continue;
+    const dist = Math.hypot(bgRgb[0] - tRgb[0], bgRgb[1] - tRgb[1], bgRgb[2] - tRgb[2]);
+    if (dist <= 18 && (!best || dist < best.dist)) {
+      best = { theme: t, dist };
+    }
+  }
+  return best ? best.theme : null;
+}
+
+async function syncToHostTheme(ctx: any, force = false) {
+  const bgRaw = String(ctx?.styles?.variables?.['--color-background-primary'] || '');
+  const key = `${ctx?.theme || ''}:${bgRaw}`;
+  if (!force && key === lastHostBgKey) return;
+  lastHostBgKey = key;
+  const match = findMatchingRunningTheme(ctx);
+  if (!match) return;
+  if (active && active.pluginDir === match.pluginDir && active.themeId === match.themeId) return;
+  cancelAutoApply();
+  const res: any = await app.callServerTool({ name: 'ts_get_theme', arguments: { pluginDir: match.pluginDir, themeId: match.themeId } });
+  if (res?.structuredContent?.active) {
+    themes = res.structuredContent.themes || themes;
+    active = res.structuredContent.active;
+    loadDraft();
+    render();
+  }
+}
+
 const app = new App({ name: 'Theme Studio', version: '1.0.0' }, {});
 app.ontoolresult = (r: any) => {
   const sc = r?.structuredContent;
@@ -543,12 +646,34 @@ app.ontoolresult = (r: any) => {
   if (sc.pluginsDir) pluginsDir = sc.pluginsDir;
   if (sc.themes) themes = sc.themes;
   if (sc.starters) starters = sc.starters;
+  if (sc.viewMode === 'quick' || sc.viewMode === 'studio') {
+    viewMode = sc.viewMode;
+    document.body.classList.toggle('quick-mode', viewMode === 'quick');
+    if (viewMode === 'quick') {
+      document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x.getAttribute('data-tab') === 'backdrop'));
+      document.querySelectorAll('.panel').forEach((x) => x.classList.toggle('active', x.id === 'tab-backdrop'));
+      try {
+        const stored = localStorage.getItem('ts_auto_apply');
+        autoApply = stored === null ? true : stored === '1';
+      } catch { autoApply = true; }
+      updateAutoApplyBtn();
+    } else {
+      try { autoApply = localStorage.getItem('ts_auto_apply') === '1'; } catch {}
+      updateAutoApplyBtn();
+    }
+  }
   if (sc.active) { active = sc.active; loadDraft(); }
   render();
+  if (!autoMatchDone) {
+    autoMatchDone = true;
+    const ctx: any = app.getHostContext();
+    if (ctx) syncToHostTheme(ctx, true);
+  }
 };
 app.onhostcontextchanged = (ctx: any) => {
   if (ctx?.theme) applyDocumentTheme(ctx.theme);
   if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+  if (themes.length) syncToHostTheme(ctx, false);
 };
 (async () => {
   await app.connect();

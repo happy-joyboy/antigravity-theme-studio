@@ -500,6 +500,10 @@ export function pushSnapshot(pluginPath: string, note: string): void {
   ) {
     return;
   }
+  // Coalesce rapid auto-apply saves within 3s for the same target so sliders don't flood rollback history
+  if (prev && prev.note === note && Number.isFinite(Date.parse(prev.ts)) && Date.now() - Date.parse(prev.ts) < 3000) {
+    return;
+  }
   history.push(next);
   atomicWrite(path.join(pluginPath, '.history.json'), JSON.stringify(history.slice(-HISTORY_LIMIT), null, 2) + '\n');
 }
@@ -508,12 +512,21 @@ export function rollbackSnapshot(pluginPath: string): { ok: boolean; note?: stri
   const history = readHistory(pluginPath);
   if (!history.length) return { ok: false, error: 'No previous snapshot to roll back to.' };
   const prev = history.pop()!;
+  const keepStudioFiles = new Set<string>(Object.keys(prev.studioFiles || {}));
+  // Delete any .studio*.json files that did NOT exist when the snapshot was captured
+  if (fs.existsSync(pluginPath)) {
+    for (const f of fs.readdirSync(pluginPath)) {
+      if (f.startsWith('.studio') && f.endsWith('.json') && !keepStudioFiles.has(f)) {
+        try { fs.unlinkSync(path.join(pluginPath, f)); } catch {}
+      }
+    }
+  }
   if (prev.studioFiles && Object.keys(prev.studioFiles).length) {
     for (const [f, data] of Object.entries(prev.studioFiles)) {
       atomicWrite(path.join(pluginPath, path.basename(f)), JSON.stringify(data, null, 2) + '\n');
     }
-  } else {
-    saveStudioSettings(pluginPath, prev.studio);
+  } else if (keepStudioFiles.size === 0 && fs.existsSync(path.join(pluginPath, '.studio.json'))) {
+    try { fs.unlinkSync(path.join(pluginPath, '.studio.json')); } catch {}
   }
   const themesDir = path.join(pluginPath, 'themes');
   fs.mkdirSync(themesDir, { recursive: true });

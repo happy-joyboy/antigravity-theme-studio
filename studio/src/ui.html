@@ -46,6 +46,11 @@
         background: var(--accent-dim); color: var(--accent); border: 1px solid var(--border);
         white-space: nowrap; flex-shrink: 0;
       }
+      .quick-badge { display: none; font-family: var(--mono); font-size: 9px; padding: 2px 6px; border-radius: 999px; background: rgba(74,222,128,0.14); color: var(--ok); border: 1px solid rgba(74,222,128,0.35); }
+      body.quick-mode .quick-badge { display: inline-block; }
+      body.quick-mode #newThemeBtn,
+      body.quick-mode #exportBtn,
+      body.quick-mode #saveAsBtn { display: none !important; }
       @media (max-width: 540px) {
         .topbar { gap: 5px; padding: 7px 9px; }
         .brand { font-size: 12.5px; gap: 6px; }
@@ -227,7 +232,7 @@
           <span style="background:#4fc3f7"></span><span style="background:#f25c54"></span>
           <span style="background:#0f766e"></span><span style="background:#fbbf24"></span>
         </div>
-        Theme Studio
+        Theme Studio <span class="quick-badge">QUICK</span>
       </div>
       <button class="btn primary" id="newThemeBtn">+ New<span class="new-lbl-long"> Theme</span></button>
       <button class="btn" id="exportBtn" title="Export clean standalone plugin copy">Export</button>
@@ -414,6 +419,7 @@
             <button class="btn sm" id="saveAsCancel">Cancel</button>
           </div>
           <div class="action-bar" style="margin-top:0; padding-top:0; border-top:none;">
+            <button class="toggle" id="autoApplyBtn" title="Automatically apply edits after 450ms" style="margin-right:auto;">AUTO OFF</button>
             <button class="btn" id="resetBtn">Reset</button>
             <button class="btn" id="rollbackBtn">Rollback (0)</button>
             <button class="btn" id="saveAsBtn">Save As New</button>
